@@ -15,14 +15,18 @@ use serde::de::DeserializeOwned;
 use url::Url;
 
 use types::{
-    ActivitiesEnvelope, ErrorsEnvelope, IssueEnvelope, IssuesPage, ProjectsPage, TimeEntriesPage,
-    TimeEntryEnvelope, TrackersEnvelope, UserEnvelope,
+    ActivitiesEnvelope, CustomFieldsEnvelope, ErrorsEnvelope, IssueEnvelope, IssuesPage,
+    ProjectsPage, TimeEntriesPage, TimeEntryEnvelope, TrackersEnvelope, UserEnvelope,
 };
 pub use types::{
-    Activity, IdName, IdRef, Issue, NewIssue, NewTimeEntry, Project, TimeEntry, Tracker, User,
+    Activity, CustomField, IdName, IdRef, Issue, NewIssue, NewTimeEntry, Project, TimeEntry,
+    Tracker, User,
 };
 
 const PAGE_SIZE: u32 = 100;
+
+/// Starts the text of [`Error::Validation`], before Redmine's own messages.
+pub const VALIDATION_PREFIX: &str = "Redmine từ chối dữ liệu: ";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -36,7 +40,7 @@ pub enum Error {
     Forbidden,
     #[error("Không tìm thấy (404): {0}")]
     NotFound(String),
-    #[error("Redmine từ chối dữ liệu: {}", .0.join("; "))]
+    #[error("{VALIDATION_PREFIX}{}", .0.join("; "))]
     Validation(Vec<String>),
     #[error("Redmine trả về lỗi {status}: {body}")]
     Http { status: u16, body: String },
@@ -249,6 +253,92 @@ impl RedmineClient {
         Ok(env.issues)
     }
 
+    /// A project's latest issues with this tracker, any author and status
+    /// (first 100).
+    pub async fn recent_tracker_issues(
+        &self,
+        project_id: u32,
+        tracker_id: u32,
+    ) -> Result<Vec<Issue>> {
+        let project = project_id.to_string();
+        let tracker = tracker_id.to_string();
+        let env: IssuesPage = self
+            .get(
+                "issues.json",
+                &[
+                    ("project_id", &project),
+                    ("tracker_id", &tracker),
+                    ("status_id", "*"),
+                    ("sort", "created_on:desc"),
+                    ("limit", "100"),
+                ],
+            )
+            .await?;
+        Ok(env.issues)
+    }
+
+    /// Values of a list custom field, each with an issue that has it when it
+    /// was learned from one. Admins get the field's own list. Redmine hides
+    /// that from everyone else, so the values in use are collected instead:
+    /// every query leaves out the values already known.
+    pub async fn custom_field_values(&self, id: u32) -> Result<Vec<(String, Option<u32>)>> {
+        match self
+            .get::<CustomFieldsEnvelope>("custom_fields.json", &[])
+            .await
+        {
+            Ok(env) => {
+                let field = env.custom_fields.into_iter().find(|f| f.id == id);
+                let values = field.map(|f| f.possible_values).unwrap_or_default();
+                if !values.is_empty() {
+                    return Ok(values.into_iter().map(|v| (v.value, None)).collect());
+                }
+            }
+            Err(Error::Forbidden | Error::Unauthorized | Error::NotFound(_)) => {}
+            Err(e) => return Err(e),
+        }
+
+        const MAX_QUERIES: usize = 20;
+        let filter = format!("cf_{id}");
+        let sort = format!("{filter}:desc");
+        let mut found: Vec<(String, Option<u32>)> = Vec::new();
+        for _ in 0..MAX_QUERIES {
+            let known: Vec<&str> = found.iter().map(|(v, _)| v.as_str()).collect();
+            let wanted = if known.is_empty() {
+                "*".to_string()
+            } else {
+                format!("!{}", known.join("|"))
+            };
+            // "Not these values" also matches blank ones; sorted, they come last.
+            let page: IssuesPage = self
+                .get(
+                    "issues.json",
+                    &[
+                        (&filter, &wanted),
+                        ("status_id", "*"),
+                        ("sort", &sort),
+                        ("limit", "100"),
+                    ],
+                )
+                .await?;
+            let before = found.len();
+            for issue in &page.issues {
+                for field in issue.custom_fields.iter().filter(|f| f.id == id) {
+                    for value in field.texts() {
+                        if !found.iter().any(|(v, _)| v == value) {
+                            found.push((value.to_string(), Some(issue.id)));
+                        }
+                    }
+                }
+            }
+            // Nothing new: all are known, or the field cannot be filtered on.
+            if found.len() == before {
+                break;
+            }
+        }
+        found.sort();
+        Ok(found)
+    }
+
     /// Every project the user can see.
     pub async fn projects(&self) -> Result<Vec<Project>> {
         let mut projects = Vec::new();
@@ -459,6 +549,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn custom_field_values_leave_out_known_ones_until_none_is_new() {
+        let server = MockServer::start().await;
+        let issue = |id: u32, value: &str| {
+            json!({
+                "id": id, "subject": "x", "project": {"id": 1, "name": "P"},
+                "tracker": {"id": 2, "name": "Task"}, "status": {"id": 1, "name": "New"},
+                "author": {"id": 7, "name": "Dev"},
+                "custom_fields": [{"id": 1, "name": "Epic Type", "value": value}]
+            })
+        };
+        Mock::given(path("/custom_fields.json"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+        for (filter, issues) in [
+            ("*", vec![issue(5, "PS"), issue(6, "PS")]),
+            ("!PS", vec![issue(7, "CS"), issue(8, "")]),
+            ("!PS|CS", vec![issue(8, "")]),
+        ] {
+            Mock::given(path("/issues.json"))
+                .and(query_param("cf_1", filter))
+                .and(query_param("status_id", "*"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "issues": issues })))
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        assert_eq!(
+            client(&server, "").custom_field_values(1).await.unwrap(),
+            vec![("CS".to_string(), Some(7)), ("PS".to_string(), Some(5))]
+        );
+    }
+
+    #[tokio::test]
     async fn unauthorized_maps_to_error() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
@@ -521,6 +645,7 @@ mod tests {
                 description: None,
                 start_date: None,
                 due_date: None,
+                custom_fields: vec![],
             })
             .await
             .unwrap_err();

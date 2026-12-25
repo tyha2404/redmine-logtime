@@ -1,6 +1,7 @@
 //! Write plans, execution batches, retry and undo, backed by a local SQLite store.
 
 pub mod exec;
+pub mod fields;
 pub mod model;
 pub mod plan;
 mod store;

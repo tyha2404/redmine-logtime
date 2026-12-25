@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RowsSkeleton, Skel } from "./Skeleton";
 import { api, errorText, type Batch } from "./api";
 import PageHeader from "./PageHeader";
+import { refusedSubtasks, SubtaskFieldInputs, SubtaskFieldsNote, useSubtaskFields } from "./SubtaskFields";
 import { batchWhat, describeOp, fmtTimestamp, isMainOp } from "./fmt";
 
 export default function HistoryPage() {
@@ -9,6 +10,8 @@ export default function HistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+
+  const fields = useSubtaskFields(refusedSubtasks(batches?.find((b) => b.id === open)?.ops ?? []));
 
   const load = useCallback(() => {
     api
@@ -94,16 +97,20 @@ export default function HistoryPage() {
                             <span className="muted"> (entry {op.result_id})</span>
                           )}
                           {op.error && <span className="op-error">{op.error}</span>}
+                          {op.payload.op === "create_subtask" && op.status === "failed" && (
+                            <SubtaskFieldInputs subtaskKey={op.payload.key} state={fields} />
+                          )}
                         </span>
                       </li>
                     ))}
                   </ol>
+                  {refusedSubtasks(b.ops).length > 0 && <SubtaskFieldsNote state={fields} refused />}
                   <div className="row">
                     {count("failed") > 0 && !interrupted && (
                       <button
                         className="btn primary"
-                        disabled={busy !== null}
-                        onClick={() => act(b.id, api.retryBatch)}
+                        disabled={busy !== null || fields.loading || fields.missing}
+                        onClick={() => act(b.id, (id) => api.retryBatch(id, fields.values))}
                       >
                         {busy === b.id ? "Đang ghi…" : `Thử lại ${count("failed")} mục lỗi`}
                       </button>

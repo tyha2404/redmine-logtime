@@ -82,6 +82,44 @@ pub struct Issue {
     pub author: IdName,
     #[serde(default)]
     pub assigned_to: Option<IdName>,
+    #[serde(default, skip_serializing)]
+    pub custom_fields: Vec<CustomField>,
+}
+
+/// A custom field's value on an issue. `value` is a string, or a list of
+/// strings when the field takes several.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CustomField {
+    pub id: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub value: serde_json::Value,
+}
+
+impl CustomField {
+    pub fn is_blank(&self) -> bool {
+        match &self.value {
+            serde_json::Value::Null => true,
+            serde_json::Value::String(s) => s.trim().is_empty(),
+            serde_json::Value::Array(a) => a.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// Its non-blank values as text, one or several.
+    pub fn texts(&self) -> Vec<&str> {
+        let one = |v: &'_ serde_json::Value| v.as_str().is_some_and(|s| !s.trim().is_empty());
+        match &self.value {
+            serde_json::Value::Array(a) => a
+                .iter()
+                .filter(|v| one(v))
+                .filter_map(|v| v.as_str())
+                .collect(),
+            v if one(v) => v.as_str().into_iter().collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Body for `POST /issues.json`.
@@ -100,6 +138,8 @@ pub struct NewIssue {
     pub start_date: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_fields: Vec<CustomField>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -121,6 +161,24 @@ pub struct NewTimeEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity_id: Option<u32>,
     pub comments: String,
+}
+
+/// `GET /custom_fields.json`, admins only.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CustomFieldsEnvelope {
+    pub custom_fields: Vec<CustomFieldDef>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct CustomFieldDef {
+    pub id: u32,
+    #[serde(default)]
+    pub possible_values: Vec<PossibleValue>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PossibleValue {
+    pub value: String,
 }
 
 #[derive(Debug, Deserialize)]

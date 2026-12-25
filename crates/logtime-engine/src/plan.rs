@@ -165,10 +165,8 @@ pub struct ApiCall {
 pub fn preview(ops: &[OpPayload], plan: &WritePlan, assignee_id: Option<u32>) -> Vec<ApiCall> {
     ops.iter()
         .map(|op| match op {
-            OpPayload::CreateSubtask(s) => ApiCall {
-                method: "POST",
-                path: "/issues.json".into(),
-                body: json!({"issue": {
+            OpPayload::CreateSubtask(s) => {
+                let mut issue = json!({
                     "project_id": s.project_id,
                     "tracker_id": s.tracker_id,
                     "subject": s.subject,
@@ -176,8 +174,16 @@ pub fn preview(ops: &[OpPayload], plan: &WritePlan, assignee_id: Option<u32>) ->
                     "assigned_to_id": assignee_id,
                     "start_date": s.start_date,
                     "due_date": s.start_date,
-                }}),
-            },
+                });
+                if !s.custom_fields.is_empty() {
+                    issue["custom_fields"] = json!(s.custom_fields);
+                }
+                ApiCall {
+                    method: "POST",
+                    path: "/issues.json".into(),
+                    body: json!({ "issue": issue }),
+                }
+            }
             OpPayload::CreateTimeEntry(i) => {
                 let issue_id = match &i.target {
                     Target::Issue { issue_id, .. } => json!(issue_id),
@@ -239,6 +245,7 @@ mod tests {
             tracker_id: 4,
             subject: format!("Task {key}"),
             start_date: None,
+            custom_fields: vec![],
         }
     }
 

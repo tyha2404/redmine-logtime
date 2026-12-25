@@ -25,6 +25,7 @@ import QuotaRail from "./QuotaRail";
 import { recurringId, recurringItem, subjectOf } from "./recurring";
 import { useToast } from "./toast";
 import { useAiRun } from "./useAiRun";
+import { SubtaskFieldInputs, useSubtaskFields } from "./SubtaskFields";
 import WriteDialog from "./WriteDialog";
 
 const EPS = 1e-6;
@@ -330,6 +331,28 @@ export function useReportFlow(day: string | null, settings: Settings) {
   const parentlessCount = tasksToWrite.filter((t) => !choices[t.task.key].parent).length;
   const missingParent = tasksToWrite.filter((t) => !choices[t.task.key].parent).length;
   const needsTracker = tasksToWrite.some((t) => choices[t.task.key].subtask === "new");
+  // Custom fields Redmine requires on the new sub-tasks (e.g. Epic Type), chosen
+  // on each row. Keyed by task: a new sub-task's own key changes with its name.
+  const fields = useSubtaskFields(
+    tasks.flatMap((t) => {
+      const c = choices[t.task.key];
+      if (!trackerId || !c?.parent || c.subtask !== "new" || !daysOf(t).some((d) => !d.written)) return [];
+      const subtask: SubtaskDraft = {
+        key: t.task.key,
+        parent_id: c.parent.id,
+        parent_subject: "",
+        project_id: c.parent.project_id,
+        project_name: "",
+        tracker_id: trackerId,
+        subject: "",
+      };
+      return [{ subtask, error: null }];
+    }),
+  );
+  const blankField = tasksToWrite
+    .filter((t) => choices[t.task.key].subtask === "new")
+    .flatMap((t) => fields.values[t.task.key] ?? [])
+    .find((v) => !v.value.length);
   const badHours = pending.some((x) => !(x.d.hours <= 24)) || pendingRecurring.some((r) => !(r.hours <= 24));
   const blankSubject = tasksToWrite.some(
     (t) => choices[t.task.key].subtask === "new" && !choices[t.task.key].subject.trim(),
@@ -354,15 +377,17 @@ export function useReportFlow(day: string | null, settings: Settings) {
         ? "Nhập tên cho task con mới."
         : needsTracker && !trackerId
           ? "Chưa chọn tracker cho task con trong Cài đặt."
-          : badHours
-            ? "Số giờ mỗi ngày phải từ 0 đến 24."
-            : overfullDay
-              ? `Ngày ${fmtDayShort(overfullDay)} vượt 24h, hãy giảm số giờ.`
-              : pendingLeave.length > 0 && settings.leave_types.length === 0
-                ? "Báo cáo có ngày nghỉ nhưng chưa cài nghỉ phép trong Cài đặt (mục Nghỉ phép, “Tìm trên Redmine”)."
-                : count === 0
-                  ? "Không có giờ nào để ghi."
-                  : null;
+          : blankField
+            ? `Chọn ${blankField.name} cho task con mới.`
+            : badHours
+              ? "Số giờ mỗi ngày phải từ 0 đến 24."
+              : overfullDay
+                ? `Ngày ${fmtDayShort(overfullDay)} vượt 24h, hãy giảm số giờ.`
+                : pendingLeave.length > 0 && settings.leave_types.length === 0
+                  ? "Báo cáo có ngày nghỉ nhưng chưa cài nghỉ phép trong Cài đặt (mục Nghỉ phép, “Tìm trên Redmine”)."
+                  : count === 0
+                    ? "Không có giờ nào để ghi."
+                    : null;
 
   /** The entries and new sub-tasks to send, for the confirmation dialog. */
   const buildPlan = async (): Promise<WritePlan | null> => {
@@ -383,6 +408,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
           project_name: parent.project_name,
           tracker_id: trackerId!,
           subject: c.subject.trim(),
+          custom_fields: fields.values[t.task.key],
         });
         target = { type: "new_subtask", key: c.subKey };
       } else {
@@ -425,6 +451,8 @@ export function useReportFlow(day: string | null, settings: Settings) {
    * Returns how many entries were written.
    */
   const afterWrite = async (batch: Batch): Promise<number> => {
+    // A refusal tells which fields the remaining rows have to ask for.
+    if (batch.ops.some((o) => o.payload.op === "create_subtask" && o.status === "failed")) fields.reload();
     const done = batch.ops.filter((o) => o.payload.op === "create_time_entry" && o.status === "done");
     if (done.length === 0) return 0;
     const now = { ...written };
@@ -502,6 +530,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
     totalHours,
     count,
     blocker,
+    fields,
     buildPlan,
     afterWrite,
     finish,
@@ -888,6 +917,9 @@ function EntryRow({
               <span className={`conf conf-${confClass}`}>{conf}%</span>
             ))}
         </button>
+        {c.parent && c.subtask === "new" && !day.written && (
+          <SubtaskFieldInputs subtaskKey={t.key} state={f.fields} disabled={!day.on || f.ai.running} />
+        )}
         {view.problems.length > 0 && <p className="rentry-problem">{view.problems.join(" ")}</p>}
       </div>
       {day.written ? (

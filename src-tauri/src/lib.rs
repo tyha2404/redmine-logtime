@@ -86,6 +86,7 @@ pub fn run() {
             plan_commands::list_children,
             plan_commands::recent_parents,
             plan_commands::list_trackers,
+            plan_commands::subtask_fields,
             plan_commands::preview_plan,
             plan_commands::write_plan,
             plan_commands::retry_batch,

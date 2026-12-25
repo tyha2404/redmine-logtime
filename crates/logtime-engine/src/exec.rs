@@ -170,6 +170,7 @@ async fn create_subtask(
             description: None,
             start_date: sub.start_date,
             due_date: sub.start_date,
+            custom_fields: sub.custom_fields.clone(),
         })
         .await?;
     store.save_subtask(&sub.key, issue.id, batch_id)?;
@@ -246,6 +247,7 @@ mod tests {
                 tracker_id: 4,
                 subject: "Sửa feedback công nợ".into(),
                 start_date: None,
+                custom_fields: vec![],
             }],
             items: vec![
                 PlanItem {

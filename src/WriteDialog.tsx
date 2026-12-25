@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorText, type ApiCall, type Batch, type Op, type WritePlan } from "./api";
 import { batchWhat, describeOp, fmtDayLong, fmtDayShort, fmtHours, isMainOp, targetLabel } from "./fmt";
+import { refusedSubtasks, SubtaskFieldInputs, SubtaskFieldsNote, showValue, useSubtaskFields } from "./SubtaskFields";
 import { useModal } from "./useModal";
 
 type Phase =
@@ -54,6 +55,19 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
   const newSubtasks = plan.subtasks.filter((s) =>
     plan.items.some((i) => i.target.type === "new_subtask" && i.target.key === s.key),
   );
+  // Before writing: fields known to be needed, unless they were chosen already. After a refusal: the fields it names.
+  const fields = useSubtaskFields(
+    phase.kind === "confirm"
+      ? newSubtasks.filter((s) => !s.custom_fields?.length).map((subtask) => ({ subtask, error: null }))
+      : phase.kind === "done"
+        ? refusedSubtasks(phase.batch.ops)
+        : [],
+  );
+  const fullPlan: WritePlan = {
+    ...plan,
+    subtasks: plan.subtasks.map((s) => (fields.values[s.key] ? { ...s, custom_fields: fields.values[s.key] } : s)),
+  };
+  useEffect(() => setPreview(null), [fields.values]);
   const renames = plan.renames ?? [];
   const total = plan.items.reduce((s, i) => s + i.hours, 0);
   const byDate = [...new Set(plan.items.map((i) => i.date))].sort();
@@ -93,12 +107,12 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
     }
   };
 
-  const write = () => run("write", [], () => api.writePlan(plan, batchLabel(plan)));
+  const write = () => run("write", [], () => api.writePlan(fullPlan, batchLabel(plan)));
 
   const showPreview = async () => {
     if (preview) return setPreview(null);
     try {
-      setPreview(await api.previewPlan(plan));
+      setPreview(await api.previewPlan(fullPlan));
     } catch (e) {
       setError(`Không xem trước được: ${errorText(e)}`);
     }
@@ -153,6 +167,12 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
                         {" "}
                         dưới #{s.parent_id} {s.parent_subject}
                       </span>
+                      {s.custom_fields?.map((v) => (
+                        <span key={v.id} className="write-comment">
+                          {v.name}: {showValue(v.value)}
+                        </span>
+                      ))}
+                      <SubtaskFieldInputs subtaskKey={s.key} state={fields} />
                     </li>
                   ))}
                 </ul>
@@ -187,6 +207,7 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
             )}
           </div>
 
+          <SubtaskFieldsNote state={fields} refused={false} />
           {newSubtasks.length > 0 && (
             <label className="check write-ack">
               <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
@@ -212,7 +233,12 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
             <button className="btn ghost" onClick={() => close()}>
               Huỷ
             </button>
-            <button className="btn primary" disabled={newSubtasks.length > 0 && !ack} onClick={write} autoFocus>
+            <button
+              className="btn primary"
+              disabled={(newSubtasks.length > 0 && !ack) || fields.loading || fields.missing}
+              onClick={write}
+              autoFocus
+            >
               {plan.items.length ? "Ghi ngay" : "Đổi tên ngay"}
             </button>
           </div>
@@ -243,6 +269,9 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
                     <span>
                       {describeOp(op, ops)}
                       {op.error && <span className="op-error">{op.error}</span>}
+                      {op.payload.op === "create_subtask" && op.status === "failed" && (
+                        <SubtaskFieldInputs subtaskKey={op.payload.key} state={fields} />
+                      )}
                     </span>
                   </li>
                 ))}
@@ -255,6 +284,9 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
             </p>
           )}
 
+          {phase.kind === "done" && refusedSubtasks(phase.batch.ops).length > 0 && (
+            <SubtaskFieldsNote state={fields} refused />
+          )}
           {phase.kind === "done" && (
             <div className="confirm-dialog-actions">
               {onOpenHistory && (
@@ -273,7 +305,8 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
               {failed > 0 && (
                 <button
                   className="btn"
-                  onClick={() => run("retry", phase.batch.ops, () => api.retryBatch(phase.batch.id))}
+                  disabled={fields.loading || fields.missing}
+                  onClick={() => run("retry", phase.batch.ops, () => api.retryBatch(phase.batch.id, fields.values))}
                 >
                   Thử lại phần lỗi
                 </button>

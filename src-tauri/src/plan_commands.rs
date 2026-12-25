@@ -1,10 +1,13 @@
 //! Commands for writing to Redmine: issue lookups, write batches (new
 //! entries and issue renames), retry, history and undo.
 
+use std::collections::HashMap;
+
+use logtime_engine::fields::{self, FieldRequest, SubtaskFields};
 use logtime_engine::model::{Batch, Op, OpStatus, WritePlan};
 use logtime_engine::plan::{self, ApiCall};
 use logtime_engine::{Store, exec};
-use redmine_client::{Issue, RedmineClient, TimeEntry, Tracker};
+use redmine_client::{CustomField, Issue, RedmineClient, TimeEntry, Tracker};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
@@ -119,6 +122,28 @@ pub async fn list_trackers(state: State<'_, AppState>) -> CmdResult<Vec<Tracker>
         .map_err(err)
 }
 
+/// Custom fields the new sub-tasks need, with values to choose from.
+#[tauri::command]
+pub async fn subtask_fields(
+    state: State<'_, AppState>,
+    requests: Vec<FieldRequest>,
+) -> CmdResult<Vec<SubtaskFields>> {
+    let settings = state.settings();
+    let client = client_for(&state.credentials, &settings, None)?;
+    let found = fields::subtask_fields(&state.store, &client, &settings.redmine_url, &requests)
+        .await
+        .map_err(|e| {
+            log::warn!("Không đọc được trường của task con: {e}");
+            err(e)
+        })?;
+    log::info!(
+        "Trường của task con: {}/{} task con có trường cần chọn",
+        found.len(),
+        requests.len()
+    );
+    Ok(found)
+}
+
 /// Dry run: the requests that writing this plan would send.
 #[tauri::command]
 pub async fn preview_plan(state: State<'_, AppState>, plan: WritePlan) -> CmdResult<Vec<ApiCall>> {
@@ -187,17 +212,25 @@ pub async fn write_plan(
     .await
 }
 
-/// Sends a batch's failed ops again; done ones are never repeated.
+/// Sends a batch's failed ops again; done ones are never repeated. `fields`
+/// holds the custom field values chosen for refused sub-tasks, by key.
 #[tauri::command]
 pub async fn retry_batch(
     app: AppHandle,
     state: State<'_, AppState>,
     batch_id: i64,
+    fields: Option<HashMap<String, Vec<CustomField>>>,
 ) -> CmdResult<Batch> {
     let _guard = state.begin_execution().ok_or(BUSY)?;
     let settings = state.settings();
     let client = client_for(&state.credentials, &settings, None)?;
     let me = client.current_user().await.map_err(err)?;
+    if let Some(fields) = &fields {
+        state
+            .store
+            .set_subtask_fields(batch_id, fields)
+            .map_err(err)?;
+    }
     state.store.reset_failed(batch_id).map_err(err)?;
     run(
         &app,
@@ -259,6 +292,9 @@ async fn run(
         log::error!("Lô {batch_id} dừng: {e}");
         err(e)
     })?;
+    if let Err(e) = fields::remember(store, &batch) {
+        log::warn!("Không nhớ được trường của task con: {e}");
+    }
     let count = |s: OpStatus| batch.ops.iter().filter(|o| o.status == s).count();
     log::info!(
         "Lô {batch_id} “{}”: {} xong, {} lỗi / {} thao tác",

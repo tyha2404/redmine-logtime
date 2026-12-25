@@ -1,6 +1,8 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+use redmine_client::CustomField;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -165,6 +167,35 @@ impl Store {
              WHERE batch_id = ?1 AND status = 'failed'",
             params![batch_id],
         )?)
+    }
+
+    /// Sets the custom fields of a batch's failed sub-tasks (by
+    /// `SubtaskDraft::key`), before a retry.
+    pub fn set_subtask_fields(
+        &self,
+        batch_id: i64,
+        fields: &HashMap<String, Vec<CustomField>>,
+    ) -> Result<()> {
+        for op in self.batch(batch_id)?.ops {
+            let OpPayload::CreateSubtask(mut sub) = op.payload else {
+                continue;
+            };
+            let Some(values) = fields.get(&sub.key) else {
+                continue;
+            };
+            if op.status != OpStatus::Failed {
+                continue;
+            }
+            sub.custom_fields = values.clone();
+            self.conn.lock().unwrap().execute(
+                "UPDATE ops SET payload = ?2 WHERE id = ?1",
+                params![
+                    op.id,
+                    serde_json::to_string(&OpPayload::CreateSubtask(sub))?
+                ],
+            )?;
+        }
+        Ok(())
     }
 
     pub fn subtask_issue(&self, key: &str) -> Result<Option<u32>> {

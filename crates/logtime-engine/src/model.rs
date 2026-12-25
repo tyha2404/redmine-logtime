@@ -1,4 +1,5 @@
 use chrono::NaiveDate;
+use redmine_client::CustomField;
 use serde::{Deserialize, Serialize};
 
 /// Where a planned time entry goes.
@@ -49,6 +50,9 @@ pub struct SubtaskDraft {
     /// Start and due date of the new issue (a leave issue's day), if any.
     #[serde(default)]
     pub start_date: Option<NaiveDate>,
+    /// Values for the custom fields Redmine requires (see `fields`).
+    #[serde(default)]
+    pub custom_fields: Vec<CustomField>,
 }
 
 /// A new name for an issue that already has time on it (time entries

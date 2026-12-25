@@ -1600,6 +1600,28 @@ select::-ms-expand {
   color: var(--missing);
 }
 
+/* Custom fields Redmine requires on a new sub-task. */
+.subtask-fields {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}
+.subtask-fields label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.subtask-fields select,
+.subtask-fields input {
+  flex: 0 1 260px;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 8px;
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-s);
+  background-color: var(--input-bg);
+}
+
 /* History */
 .history {
   padding-bottom: 40px;

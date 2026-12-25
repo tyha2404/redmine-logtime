@@ -3,6 +3,8 @@
 import type { EventCallback, UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Batch,
+  CustomField,
+  FieldRequest,
   DayPlan,
   DayStatus,
   DaySummary,
@@ -418,6 +420,30 @@ const listeners = new Map<string, Set<EventCallback<unknown>>>();
 const emit = (event: string, payload: unknown) =>
   listeners.get(event)?.forEach((cb) => cb({ event, id: 0, payload } as Parameters<EventCallback<unknown>>[0]));
 const failOnce = new URLSearchParams(location.search).has("writefail");
+// ?needfield=1: new sub-tasks need the custom field "Epic type".
+const needField = new URLSearchParams(location.search).has("needfield");
+let epicType: string | string[] | null = null;
+let refusedOnce = false;
+
+function refuseSubtask(op: Op, batch: Batch): string | null {
+  if (!needField) return null;
+  const p = op.payload;
+  if (p.op === "create_subtask") {
+    const value = p.custom_fields?.find((f) => f.id === 2)?.value;
+    if (!value?.length) {
+      refusedOnce = true;
+      return "Redmine từ chối dữ liệu: Epic type cannot be blank";
+    }
+    epicType = value;
+  }
+  if (p.op === "create_time_entry" && p.target.type === "new_subtask") {
+    const { key } = p.target;
+    const sub = batch.ops.find((o) => o.payload.op === "create_subtask" && o.payload.key === key);
+    if (sub?.status === "failed") return "Task con chưa được tạo nên chưa ghi được logtime này.";
+  }
+  return null;
+}
+
 let nextOp = 1000;
 let nextBatch = 10;
 let nextIssue = 20000;
@@ -846,6 +872,29 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         ISSUES.filter((i) => i.parent?.id === args.parentId && i.assigned_to),
         300,
       );
+    case "subtask_fields": {
+      const requests = args.requests as FieldRequest[];
+      return delay(
+        requests
+          .filter((r) => r.error?.includes("Epic type") || epicType || refusedOnce)
+          .map((r) => ({
+            key: r.subtask.key,
+            fields: [
+              {
+                id: 2,
+                name: "Epic type",
+                // Suggested from the parent task, like the backend.
+                value: r.subtask.custom_fields?.[0]?.value ?? "Feature",
+                options: [
+                  { value: "Feature", issue_id: r.subtask.parent_id },
+                  { value: "Bug", issue_id: 4 },
+                ],
+              },
+            ],
+          })),
+        400,
+      );
+    }
     case "preview_plan": {
       const plan = args.plan as WritePlan;
       return delay([
@@ -857,7 +906,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         ...plan.subtasks.map((s) => ({
           method: "POST",
           path: "/issues.json",
-          body: { issue: { subject: s.subject, parent_issue_id: s.parent_id } },
+          body: { issue: { subject: s.subject, parent_issue_id: s.parent_id, custom_fields: s.custom_fields } },
         })),
         ...plan.items.map((i) => ({
           method: "POST",
@@ -902,15 +951,20 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       return runOps(
         batch,
         () => true,
-        (op) => (failOnce && op.id === last ? "Redmine từ chối dữ liệu: Issue is closed" : null),
+        (op) =>
+          refuseSubtask(op, batch) ?? (failOnce && op.id === last ? "Redmine từ chối dữ liệu: Issue is closed" : null),
       );
     }
     case "retry_batch": {
       const batch = BATCHES.find((b) => b.id === args.batchId)!;
+      const fields = (args.fields ?? {}) as Record<string, CustomField[]>;
+      for (const { payload, status } of batch.ops)
+        if (payload.op === "create_subtask" && status === "failed" && fields[payload.key])
+          payload.custom_fields = fields[payload.key];
       return runOps(
         batch,
         (op) => op.status === "failed",
-        () => null,
+        (op) => refuseSubtask(op, batch),
       );
     }
     case "resume_batch": {

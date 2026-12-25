@@ -187,6 +187,34 @@ export interface SubtaskDraft {
   subject: string;
   /** Start and due date of the new issue (a leave issue's day). */
   start_date?: string | null;
+  /** Values for the custom fields Redmine requires. */
+  custom_fields?: CustomField[];
+}
+
+export interface CustomField {
+  id: number;
+  name: string;
+  value: string | string[];
+}
+
+/** A sub-task to look required fields up for, with Redmine's refusal if any. */
+export interface FieldRequest {
+  subtask: SubtaskDraft;
+  error: string | null;
+}
+
+export interface FieldChoice {
+  id: number;
+  name: string;
+  /** Suggested value, for the user to confirm. */
+  value: string | string[] | null;
+  /** Values in use on similar issues, each with an issue that has it. */
+  options: { value: string | string[]; issue_id: number | null }[];
+}
+
+export interface SubtaskFields {
+  key: string;
+  fields: FieldChoice[];
 }
 
 /** A new name for an issue that has time on it; logged entries themselves never change. */
@@ -410,9 +438,12 @@ export const api = {
   monthSummary: (year: number, month: number) => invoke<MonthSummary>("month_summary", { year, month }),
   checkTools: () => invoke<ToolStatus[]>("check_tools"),
 
+  subtaskFields: (requests: FieldRequest[]) => invoke<SubtaskFields[]>("subtask_fields", { requests }),
   previewPlan: (plan: WritePlan) => invoke<ApiCall[]>("preview_plan", { plan }),
   writePlan: (plan: WritePlan, label: string) => invoke<Batch>("write_plan", { plan, label }),
-  retryBatch: (batchId: number) => invoke<Batch>("retry_batch", { batchId }),
+  /** `fields`: custom field values for refused sub-tasks, by sub-task key. */
+  retryBatch: (batchId: number, fields?: Record<string, CustomField[]>) =>
+    invoke<Batch>("retry_batch", { batchId, fields }),
   resumeBatch: (batchId: number) => invoke<Batch>("resume_batch", { batchId }),
   undoBatch: (batchId: number) => invoke<Batch>("undo_batch", { batchId }),
   listBatches: () => invoke<Batch[]>("list_batches"),
