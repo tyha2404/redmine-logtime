@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::report::{DaySource, DayWeight, ReportAnalysis, ReportTask, Unmatched, tidy_report};
+use crate::report::{
+    DaySource, DayWeight, ReportAnalysis, ReportTask, Unmatched, tidy_report, unknown_question,
+};
 
 /// Most entries kept; the least recently used go first.
 const LIMIT: usize = 500;
@@ -263,7 +265,8 @@ pub fn quick_analysis(
     let mut in_plan = false;
     // Remembered entry index → dates it was done on.
     let mut found: BTreeMap<usize, Vec<NaiveDate>> = BTreeMap::new();
-    let mut unknown: Vec<String> = Vec::new();
+    // Unknown work without a day that has come.
+    let mut undated: Vec<String> = Vec::new();
     let mut unmatched: Vec<Unmatched> = Vec::new();
     // With the day it is about, when that is the day of the report.
     let mut leave_lines: Vec<(Option<NaiveDate>, &str)> = Vec::new();
@@ -341,17 +344,16 @@ pub fn quick_analysis(
                     let own_day = !dated_elsewhere && !about_another_day(rest);
                     leave_lines.push((current.filter(|_| own_day), rest));
                 } else if words >= 2 && looks_like_work(rest) {
-                    unknown.push(rest.trim().to_string());
+                    let text = strip_marker(rest.trim()).trim().to_string();
                     reported.extend(current);
-                    if let Some(date) = current.filter(|d| *d <= today || day.is_some())
-                        && !unmatched
-                            .iter()
-                            .any(|u| u.date == date && key(&u.text) == key(rest))
-                    {
-                        unmatched.push(Unmatched {
-                            date,
-                            text: strip_marker(rest).trim().to_string(),
-                        });
+                    match current.filter(|d| *d <= today || day.is_some()) {
+                        Some(date) => {
+                            let seen = |u: &Unmatched| u.date == date && key(&u.text) == key(rest);
+                            if !unmatched.iter().any(seen) {
+                                unmatched.push(Unmatched { date, text });
+                            }
+                        }
+                        None => undated.push(text),
                     }
                 }
             }
@@ -370,16 +372,11 @@ pub fn quick_analysis(
             unwritten_leave.push(Unmatched { date, text });
         }
     }
-    if !unknown.is_empty() {
-        let shown: Vec<String> = unknown.iter().take(5).map(|l| format!("“{l}”")).collect();
-        let more = unknown.len().saturating_sub(5);
-        questions.push(format!(
-            "Chưa nhận ra {} dòng (chưa ghi lần nào): {}{}. Dùng Phân tích bằng AI cho các việc mới.",
-            unknown.len(),
-            shown.join(", "),
-            if more > 0 { format!(" và {more} dòng khác") } else { String::new() }
-        ));
-    }
+    // Apart from the dated lines, whose question follows what Redmine has.
+    let undated: Vec<&str> = undated.iter().map(String::as_str).collect();
+    questions.extend(unknown_question(&undated));
+    let dated: Vec<&str> = unmatched.iter().map(|u| u.text.as_str()).collect();
+    questions.extend(unknown_question(&dated));
     reported.sort();
     reported.dedup();
     let tasks: Vec<ReportTask> = found

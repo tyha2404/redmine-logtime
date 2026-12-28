@@ -4,6 +4,7 @@
 use chrono::NaiveDate;
 use std::collections::BTreeMap;
 
+use crate::memory::key;
 use logtime_core::planner::{self, Allocation, Demand};
 use logtime_core::recurring::FixedEntry;
 use serde::{Deserialize, Serialize};
@@ -578,8 +579,25 @@ fn norm(s: &str) -> String {
         .join(" ")
 }
 
+/// Points out work a quick match did not recognise.
+pub fn unknown_question(lines: &[&str]) -> Option<String> {
+    if lines.is_empty() {
+        return None;
+    }
+    let shown: Vec<String> = lines.iter().take(5).map(|l| format!("“{l}”")).collect();
+    let more = match lines.len().saturating_sub(5) {
+        0 => String::new(),
+        n => format!(" và {n} dòng khác"),
+    };
+    Some(format!(
+        "Chưa nhận ra {} dòng (chưa ghi lần nào): {}{more}. Dùng Phân tích bằng AI cho các việc mới.",
+        lines.len(),
+        shown.join(", "),
+    ))
+}
+
 /// Drops the days on which a task's work is already logged, so it
-/// is not reported twice. Returns, per task key, the days that were dropped.
+/// is not reported twice, and unknown work logged by hand. Returns, per task key, the days that were dropped.
 pub fn remove_duplicates(
     analysis: &mut ReportAnalysis,
     known: &[KnownWork],
@@ -608,7 +626,27 @@ pub fn remove_duplicates(
             false
         });
     }
+    drop_logged_unknown(analysis, known);
     out
+}
+
+/// Unknown work the user logged by hand needs no time and no question.
+fn drop_logged_unknown(analysis: &mut ReportAnalysis, known: &[KnownWork]) {
+    let ask = |lines: &[Unmatched]| {
+        unknown_question(&lines.iter().map(|u| u.text.as_str()).collect::<Vec<_>>())
+    };
+    let before = ask(&analysis.unmatched);
+    analysis.unmatched.retain(|u| {
+        let text = key(&u.text);
+        !known
+            .iter()
+            .any(|w| w.date == u.date && !text.is_empty() && key(&w.text) == text)
+    });
+    let after = ask(&analysis.unmatched);
+    if before != after {
+        analysis.questions.retain(|q| Some(q) != before.as_ref());
+        analysis.questions.extend(after);
+    }
 }
 
 #[cfg(test)]
@@ -1124,5 +1162,45 @@ mod tests {
         let p = plan(&a, &days, &[], &[]);
         assert_eq!(hours_on(&p, d(26)), vec![4.0]);
         assert_eq!(hours_on(&p, d(27)), vec![2.0]);
+    }
+
+    #[test]
+    fn unknown_work_already_logged_is_not_reserved() {
+        let mut a = analysis(27, 28, vec![task("a", "A", None, &[27, 28])]);
+        a.unmatched = vec![
+            unmatched(27, "Viết tài liệu API (50%)"),
+            unmatched(28, "Viết tài liệu API (50%)"),
+            unmatched(28, "Dựng staging"),
+        ];
+        let before = ["Viết tài liệu API (50%)"; 2];
+        a.questions = vec![
+            "Khác".into(),
+            unknown_question(&[before[0], before[1], "Dựng staging"]).unwrap(),
+        ];
+        let logged = |day: u32, text: &str| KnownWork {
+            date: d(day),
+            issue_id: Some(5),
+            parent_id: None,
+            text: text.into(),
+            hours: 2.0,
+        };
+        remove_duplicates(&mut a, &[logged(28, "viết tài liệu API"), logged(28, "")]);
+        assert_eq!(
+            a.unmatched,
+            vec![
+                unmatched(27, "Viết tài liệu API (50%)"),
+                unmatched(28, "Dựng staging")
+            ]
+        );
+        let left = unknown_question(&["Viết tài liệu API (50%)", "Dựng staging"]).unwrap();
+        assert_eq!(a.questions, vec!["Khác".to_string(), left]);
+
+        // Nothing unknown is left: nothing to ask.
+        remove_duplicates(
+            &mut a,
+            &[logged(27, "Viết tài liệu API"), logged(28, "Dựng staging")],
+        );
+        assert!(a.unmatched.is_empty());
+        assert_eq!(a.questions, vec!["Khác".to_string()]);
     }
 }

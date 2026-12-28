@@ -718,6 +718,8 @@ function quickMatch(text: string, day: string | null): ReportView {
   const unmatched: Unmatched[] = [];
   const leave: Unmatched[] = [];
   const asked: string[] = [];
+  const logged = (line: string, date: string) =>
+    ENTRIES.some((e) => e.spent_on === date && key(e.comments ?? "") === key(line));
   let current = day;
   for (const raw of text.split("\n")) {
     const header = raw.match(/(\d{1,2})\/(\d{1,2})[^:]*(?::\d{2}\])?:?\s*$/);
@@ -738,7 +740,11 @@ function quickMatch(text: string, day: string | null): ReportView {
       if (!elsewhere && onLeave) continue;
       asked.push(`Khớp nhanh không ghi nghỉ phép: “${told}”. Dùng Xin nghỉ trên Lịch tháng.`);
       if (!elsewhere) leave.push({ date: current, text: told });
-    } else if (/^[-+*•]/.test(line) && !unmatched.some((u) => u.date === current && key(u.text) === key(line)))
+    } else if (
+      /^[-+*•]/.test(line) &&
+      !logged(line, current) &&
+      !unmatched.some((u) => u.date === current && key(u.text) === key(line))
+    )
       unmatched.push({ date: current, text: line.replace(/^[-+*•]\s*/, "") });
   }
   if (found.size === 0) throw "Không khớp được việc nào với các việc đã nhớ. Dùng Phân tích bằng AI.";

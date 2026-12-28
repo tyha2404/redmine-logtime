@@ -102,6 +102,7 @@ src/missing.ts                     # việc lặp lại chưa chọn sẵn ở n
 | EC7 vừa có dòng lạ vừa nghỉ phép | unit | @rust | crates/ai-bridge/src/report.rs | – |
 | EC9 nghỉ phép của ngày khác | unit | @rust | crates/ai-bridge/src/memory.rs | – |
 | EC10 ngày chỉ có dòng nghỉ phép | unit | @rust, @web | crates/ai-bridge/src/memory.rs, tests/missing.test.mjs | – |
+| EC11 việc lạ đã ghi tay | unit | @rust | crates/ai-bridge/src/report.rs | – |
 | FR-009 AI giữ nguyên cách chia giờ | unit | @rust | src-tauri/src/ai_commands.rs | – |
 | FR-008 “Điền N ngày thiếu” | e2e | @e2e | tests/e2e/quick-match.test.mjs | Chrome |
 | FR-008 lối tắt trên khay | manual | – | – | `make mock`, `&tray=quick` |

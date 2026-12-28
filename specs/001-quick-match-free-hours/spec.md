@@ -92,6 +92,7 @@ Thấy ngày còn trống, người dùng tự gõ giờ, hoặc ghi phần đã
   không để trống giờ của ngày báo cáo, dòng vẫn nằm trong phần câu hỏi.
 - **EC10** Ngày chỉ có dòng nghỉ phép: không bị báo “Không có báo cáo”, nhưng việc lặp lại của ngày đó chưa được chọn sẵn, vì
   có thể người dùng nghỉ cả ngày.
+- **EC11** Việc chưa nhận ra nhưng đã có logtime cùng nội dung trong ngày đó: không để trống giờ và không tính vào ghi chú.
 
 ## Requirements *(mandatory)*
 

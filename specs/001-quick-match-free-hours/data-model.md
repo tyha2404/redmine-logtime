@@ -7,6 +7,8 @@
 | `date` | ngày | Ngày của dòng báo cáo |
 | `text` | chuỗi | Nội dung dòng, đã bỏ ký hiệu đầu dòng |
 
+Dòng trùng ghi chú của một logtime đã có trong ngày thì bị bỏ, cùng phần của nó trong câu hỏi (EC11).
+
 Trong một ngày, hai dòng giống nhau (không phân biệt hoa thường, dấu câu) chỉ có một phần tử (EC4).
 
 ## `ReportAnalysis` (thêm)

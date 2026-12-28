@@ -37,3 +37,5 @@ Written by `scripts/tdd`; do not edit by hand.
 | T029 | GREEN | 2026-12-28 09:15 | `@web --test-name-pattern 'leave form' tests/unmatched.test.mjs` | 1 passed, 0 failed |
 | T021 | GREEN | 2026-12-28 09:15 | `@e2e --test-name-pattern 'half a day free' tests/e2e/quick-match.test.mjs` | 1 passed, 0 failed |
 | T026 | GREEN | 2026-12-28 09:16 | `@rust -p redmine-logtime leave_on_redmine` | 1 passed, 0 failed |
+| T036 | RED | 2026-12-28 09:27 | `@rust -p ai-bridge unknown_work_already_logged` | 0 passed, 1 failed |
+| T036 | GREEN | 2026-12-28 09:27 | `@rust -p ai-bridge unknown_work_already_logged` | 1 passed, 0 failed |

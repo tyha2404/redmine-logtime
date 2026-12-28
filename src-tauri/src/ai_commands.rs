@@ -850,4 +850,30 @@ mod tests {
         settle_dates(&mut one, d(29), Some(d(28)));
         assert_eq!((one.period_from, one.period_to), (d(28), d(28)));
     }
+
+    #[test]
+    fn leave_question_stays_for_the_other_day() {
+        let settings = Settings {
+            leave_types: vec![LeaveType {
+                project_id: 108,
+                ..LeaveType::default()
+            }],
+            ..Settings::default()
+        };
+        let text = "26/10:\n- nghỉ sáng\n27/10:\n- nghỉ sáng\n- Sửa feedback công nợ";
+        let mut a = memory::quick_analysis(&memory(), text, d(29), None).unwrap();
+        let named = json!({"id": 1, "name": "x"});
+        let on_leave = |day: u32| -> TimeEntry {
+            serde_json::from_value(json!({
+                "id": day, "project": {"id": 108, "name": "Annual Leave"}, "issue": null, "user": named,
+                "activity": named, "hours": 4.0, "comments": "", "spent_on": d(day)
+            }))
+            .unwrap()
+        };
+        drop_written_leave(&mut a, &[on_leave(26)], &settings);
+        assert_eq!(a.unwritten_leave.len(), 1);
+        assert_eq!(a.questions, vec![memory::leave_question("nghỉ sáng")]);
+        drop_written_leave(&mut a, &[on_leave(26), on_leave(27)], &settings);
+        assert!(a.unwritten_leave.is_empty() && a.questions.is_empty());
+    }
 }

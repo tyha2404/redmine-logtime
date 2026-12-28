@@ -115,3 +115,11 @@ while pairs of a smaller test and its code build the story, and turns green at t
 ## Implementation Strategy
 
 US1 là MVP: hết lỗi ghi dư giờ cho việc mới. US2 thêm nghỉ phép. US3 chỉ xác nhận đường đi tiếp.
+
+---
+
+## Phase 7: Convergence
+
+- [X] T036 [US1] Test (unit): EC11 an unknown line already logged by hand that day, found by the comment of its time entry, keeps no time free and is not counted in the note, `unknown_work_already_logged_is_not_reserved` in `crates/ai-bridge/src/report.rs` per FR-001 (partial)
+- [X] T037 [US1] Drop such lines from `ReportAnalysis.unmatched` (`data-model.md`) in `remove_duplicates` in `crates/ai-bridge/src/report.rs`, and take them out of the question about unknown lines (makes T036 pass) per FR-001 (partial)
+- [X] T038 [US2] Characterize: US2/AC3 the reminder stays when the same leave line is on another day that is not on Redmine yet, `leave_question_stays_for_the_other_day` in `src-tauri/src/ai_commands.rs` per US2/AC3 (partial)
