@@ -1,0 +1,13 @@
+{
+  "version": "1.2.1",
+  "lang": "vi",
+  "files": {
+    "scripts/tdd": "f76dc1cb0896cd646e73f5500a903d69923f3f03ff7d063046dfc895671d8554",
+    "docs/sdd-tdd.md": "0290eaa10ca4c07c91989a95da48cd8d174d37fadd4f9e4b3c9efbcb36c37117",
+    ".specify/templates/overrides/checklist-template.md": "856532b3cb66171c662cc16f16b31a5856e4655a8666aad1e545bbfc7f603ca1",
+    ".specify/templates/overrides/constitution-template.md": "ce7549540fa45543cca797a150201d868e64495fdff39dc38246fb17bd4024b3",
+    ".specify/templates/overrides/plan-template.md": "fde5d3b15491c9c2934c8e04f5b0d3994234fc0ccceda24e5d036ca4aa7a018a",
+    ".specify/templates/overrides/spec-template.md": "d4fda6ad64a7550bb2b0974b30d9932b4a6124942766cc16d8224572bc0188cc",
+    ".specify/templates/overrides/tasks-template.md": "06600f27260b067678d5fd8f339016a6126fa8f8bfc1ce9f9d8a9e843a236e1b"
+  }
+}

@@ -17,6 +17,7 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
 - Mock flag `&slow=1` makes every mock answer ~15× slower, to see the loading skeletons.
 - Mock flag `&memory=0` starts with no remembered tasks (Khớp nhanh then explains why it cannot match).
 - Mock flag `&update=1` makes a newer, installable release (the next minor version) available, to see the update toast and dialog.
+- Mock flag `&gap=1` leaves 28/10 without a report, to see the missing-report alert.
 - Mock data has two recurring tasks (daily on #9, Monday meeting on #8).
 - Mock flag `&tray=today|quick` fires that menu bar / tray shortcut once the app is up; `mockTray("quick")` in the console fires one any time.
 
@@ -44,6 +45,7 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
    - `agents.rs` holds what differs per agent: Claude (`claude -p`, native `--json-schema`), Antigravity (`agy --input-format stream-json --output-format stream-json --json-schema`, run with a throwaway, symlink-resolved HOME holding only the Redmine server, a `settings.json` whose `permissions.allow` lists just `mcp(redmine/…)` so headless runs deny everything else, and a symlink to the user's sign-in token; the API key goes in the environment, not a file), opencode (`opencode run --format json` under a temp `XDG_CONFIG_HOME` that copies only the user's provider/model settings; its stderr `stream error` aborts the run, and the session is deleted afterwards). opencode gets the schema in the prompt; the answer is the last text holding JSON.
    - Each agent gets only mcp-redmine's read tools: no shell, file or web tools, none of the user's MCP servers, plugins or extensions. Keep it that way when adding an agent.
    - The agent returns the tasks, dates, candidate parent issues, per-day weights and each task's time-entry activity (picked from the Redmine list passed in the prompt; ids outside it are dropped, then the default applies, and `exec.rs` falls back to Redmine's default activity). It never sets the hours.
+   - Every entry of a task's `days` has a `source`. `ReportAnalysis::keep_reported_days` drops "plan" days always and "summary" days when there is any daily report, so a week's opening message never fills a day the user did not report on (they may have been off). Those workdays come back in `ReportView::missing` (`report::missing_days`) and `ReportResult` shows them as an alert; recurring work on them starts unticked (`src/missing.ts`).
 3. **Hours (`plan_report`).** `report::plan` → `logtime-core::planner::allocate` splits each day up to `hours_per_day`, minus existing Redmine hours and leave. `remove_duplicates` drops work already logged.
 4. **Review (`src/reportFlow.tsx`).** `useReportFlow` holds the user's edits (parent, sub-task, subject, hours, unticked entries). It re-plans when entries are unticked; the write button stays disabled while `planning`.
    - Parent and sub-task are `IssuePicker` select-with-search fields. The parent list is the report's parents, then `recent_parents` (open parents of what the user logged in the last 90 days, cached 5 minutes), plus `search_issues` for typed text; the sub-task list is `list_children` plus "Tạo task con mới".
@@ -95,3 +97,30 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
 - The report prompt in `crates/ai-bridge/src/report.rs` is an `r#"…"#` raw string: never write `"#` inside it. Keep it principle-based rather than tied to one team's report format.
 - Never write to a real Redmine while testing. Use mock mode, or Docker Redmine for writes.
 - README screenshots in `docs/images/` are captured from mock mode in the light appearance at 1280×800.
+
+<!-- sdd-tdd:start -->
+## Workflow: spec first, test first
+
+New features and changes to what the user sees go through Spec Kit, with TDD inside it (`docs/sdd-tdd.md`):
+`/speckit-specify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement` →
+`/speckit-converge`. Wait for the user's review after the spec, the plan and the tasks.
+`.specify/memory/constitution.md` holds the principles.
+
+```sh
+scripts/tdd suites                        # the test suites of this project (.specify/tdd.json)
+scripts/tdd red   T004 [@suite] <test>    # the new test must fail (recorded in specs/<feature>/tdd.md)
+scripts/tdd green T004 [@suite] <test>    # the same test must pass
+scripts/tdd gate                          # red and green for every test task, linters, every suite
+scripts/tdd gate --no-feature             # the same without a feature: bug fixes, refactoring, CI
+scripts/tdd mutate [--since main] [@suite]  # breaks the changed lines one by one: does a test notice?
+```
+
+A feature needs unit, integration and e2e tests, unless `plan.md` gives a reason (`scripts/tdd check` enforces this).
+
+A bug fix needs no spec: write a test that reproduces the bug, record it with `scripts/tdd red BUG-12 [@suite] <test>`, fix the
+bug, then record `green` with the same id and arguments. The id is the ticket's, or a short name such as `BUG-empty-cart`. Docs,
+packaging and pure styling are done directly.
+
+The `speckit-*` skills, `scripts/tdd` and `.specify/` (except `memory/`, `project/` and `tdd.json`) are installed by `sdd-tdd`. Do
+not edit them by hand: rules of this project for a step or template go into `.specify/project/`, then run `sdd-tdd init` again.
+<!-- sdd-tdd:end -->

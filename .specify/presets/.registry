@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "presets": {
+    "sdd-tdd": {
+      "version": "1.0.0",
+      "source": "local",
+      "manifest_hash": "sha256:8f333f62258015b495403d64224ee42f22860be2a9e019af13a929ab4cb9af85",
+      "enabled": true,
+      "priority": 5,
+      "registered_commands": {
+        "claude": [
+          "speckit.tasks",
+          "speckit.implement",
+          "speckit.converge"
+        ]
+      },
+      "registered_skills": {
+        "claude": [
+          "speckit-tasks",
+          "speckit-implement",
+          "speckit-converge"
+        ]
+      },
+      "installed_at": "2026-12-28T07:58:14.316015+00:00"
+    }
+  }
+}
