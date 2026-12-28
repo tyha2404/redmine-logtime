@@ -19,6 +19,7 @@ import {
   type WritePlan,
 } from "./api";
 import { fmtDayLong, fmtDayShort, fmtHours } from "./fmt";
+import { giveFocus } from "./focus";
 import IssuePicker from "./IssuePicker";
 import { Icon } from "./icons";
 import { buildLeave, type ParentCache } from "./leave";
@@ -634,11 +635,15 @@ export function ReportResult({
         failed ? `Đã ghi ${n} logtime lên Redmine, ${failed} mục lỗi chưa ghi.` : `Đã ghi ${n} logtime lên Redmine.`,
         { tone: failed ? "error" : "ok" },
       );
+      // The write button is off when nothing is left to write.
+      requestAnimationFrame(() => giveFocus([box.current]));
     }
   };
 
+  const box = useRef<HTMLDivElement>(null);
+
   return (
-    <div className={`composer-result${compact ? " is-compact" : ""}`}>
+    <div ref={box} tabIndex={-1} className={`composer-result${compact ? " is-compact" : ""}`}>
       <p className="composer-sum">{summaryLine(f)}</p>
 
       {missing.length > 0 && (
@@ -671,7 +676,11 @@ export function ReportResult({
           {f.parentlessCount > 0 && (
             <button
               className="link"
-              onClick={f.dropParentless}
+              onClick={() => {
+                f.dropParentless();
+                // This button goes away with them.
+                box.current?.focus({ preventScroll: true });
+              }}
               disabled={f.ai.running || f.planning}
               title="Giữ nguyên giờ của các việc còn lại; chạy lại phân tích sau khi có task cha để bù phần giờ thiếu."
             >
@@ -889,6 +898,7 @@ function EntryRow({
   editing: boolean;
   onEdit: (on: boolean) => void;
 }) {
+  const target = useRef<HTMLButtonElement>(null);
   const c = f.choices[view.task.key];
   if (!c) return null;
   const t = view.task;
@@ -917,6 +927,7 @@ function EntryRow({
           {span > 1 && <span className="rentry-span">{span} ngày</span>}
         </div>
         <button
+          ref={target}
           type="button"
           className={`rentry-target${c.parent ? "" : " is-missing"}`}
           onClick={() => onEdit(!editing)}
@@ -972,7 +983,13 @@ function EntryRow({
       {editing && (
         <div className="rentry-editor">
           <TaskEditor f={f} view={view} span={span} />
-          <button className="btn small" onClick={() => onEdit(false)}>
+          <button
+            className="btn small"
+            onClick={() => {
+              onEdit(false);
+              target.current?.focus();
+            }}
+          >
             Xong
           </button>
         </div>

@@ -5,6 +5,7 @@ import { fmtDayShort, fmtHours, isoOf, parseIso, todayIso } from "./fmt";
 import GchatImport, { appendBlocks, chatBlocks, rangeChatMessages, sentOn } from "./GchatImport";
 import { ReportResult, useReportFlow } from "./reportFlow";
 import { useToast } from "./toast";
+import { useRunFocus } from "./useRunFocus";
 
 const EXAMPLE = `Dạ em xin gửi báo cáo công việc tuần này 27/10/2026 ạ
 1. Dự án ABC
@@ -71,6 +72,8 @@ const ReportComposer = forwardRef<ComposerHandle, Props>(function ReportComposer
   /** Short days the fill found no message for. */
   const [uncovered, setUncovered] = useState<string[]>([]);
   const busy = ai.running || filling;
+  const section = useRef<HTMLElement>(null);
+  useRunFocus(section, ai.running, !!view);
 
   /** The short days' messages replace the report text, then a quick match (no Claude quota). */
   const fillWith = (blocks: string[]) => {
@@ -105,7 +108,7 @@ const ReportComposer = forwardRef<ComposerHandle, Props>(function ReportComposer
   useImperativeHandle(ref, () => ({ focus }));
 
   return (
-    <section className="composer" aria-labelledby="composer-title">
+    <section ref={section} className="composer" aria-labelledby="composer-title">
       <header className="composer-head">
         <h2 id="composer-title" className="section-title">
           Từ báo cáo công việc

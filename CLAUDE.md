@@ -95,7 +95,7 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
   - A grouped list (report days `.rday-group`, history `.batch`, leave months `.list-card`) is a card with a `--surface-2` head row naming the group and rows split by a single 1px line.
   - `Tabs` (`src/Tabs.tsx`, `.tabs`) is the only tab strip, for switching what a page or form shows (Settings, manual entry's "Issue có sẵn / Tạo task con"); value choices inside a form use `.segmented`.
   - Section headings (`.section-title`, `.composer-sub`) are 11px upper case. Separate areas with 1px `--line` borders, never `box-shadow` rings.
-- Dialogs are native `<dialog>` elements wired through `useModal(onClose, locked)`. They close on Esc and on a backdrop click unless `locked`, e.g. while writing. Popovers such as `DateRangePicker` and `IssuePicker` close on an outside `pointerdown` and on Esc.
+- Dialogs are native `<dialog>` elements wired through `useModal(onClose, locked)`. They close on Esc and on a backdrop click unless `locked`, e.g. while writing. On closing, focus returns to what opened them. When an action removes or disables the control in use, hand focus on with `giveFocus` (`src/focus.ts`); it never takes focus from where the user went. Popovers such as `DateRangePicker` and `IssuePicker` close on an outside `pointerdown` and on Esc.
 - The report prompt in `crates/ai-bridge/src/report.rs` is an `r#"…"#` raw string: never write `"#` inside it. Keep it principle-based rather than tied to one team's report format.
 - Never write to a real Redmine while testing. Use mock mode, or Docker Redmine for writes.
 - README screenshots in `docs/images/` are captured from mock mode in the light appearance at 1280×800.

@@ -138,6 +138,17 @@ textarea {
   outline: 1px solid var(--focus);
   outline-offset: -1px;
 }
+/* On controls filled with the focus colour the ring needs a gap to be seen. */
+.btn.primary:focus-visible,
+.btn.danger-solid:focus-visible,
+input[type="checkbox"]:focus-visible {
+  outline-width: 2px;
+  outline-offset: 2px;
+}
+/* A region given focus by script only marks where Tab goes on from. */
+[tabindex="-1"]:is(div, h2):focus-visible {
+  outline: none;
+}
 
 /* Thin overlay scrollbars, as in the editor. */
 ::-webkit-scrollbar {

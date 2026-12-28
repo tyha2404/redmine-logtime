@@ -163,7 +163,6 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
           placeholder="#1234"
           value={issueRaw}
           onChange={(e) => patch({ issueRaw: e.target.value })}
-          autoFocus
         />
         <IssueHint {...lookup} />
       </label>

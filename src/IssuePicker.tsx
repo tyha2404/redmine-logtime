@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { api, errorText, issueBrief, type IssueBrief } from "./api";
+import { giveFocus } from "./focus";
 import { Icon } from "./icons";
 import { RowsSkeleton } from "./Skeleton";
 import { exitDelay } from "./useModal";
@@ -78,7 +79,16 @@ export default function IssuePicker({
 
   /** Fades the list out, then puts the field back. */
   const [closing, setClosing] = useState(false);
-  const close = () => {
+  const field = useRef<HTMLButtonElement>(null);
+  /** Closed from the keyboard or by a pick: the field takes focus back once it is there again. */
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (open || !refocus.current) return;
+    refocus.current = false;
+    giveFocus([field.current]);
+  }, [open]);
+  const close = (back = true) => {
+    refocus.current = back;
     const reset = () => {
       setOpen(false);
       setClosing(false);
@@ -95,7 +105,7 @@ export default function IssuePicker({
     if (!open) return;
     input.current?.focus();
     const outside = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) close();
+      if (!box.current?.contains(e.target as Node)) close(false);
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
@@ -222,6 +232,7 @@ export default function IssuePicker({
         />
       ) : (
         <button
+          ref={field}
           type="button"
           className="ipick-value"
           onClick={() => setOpen(true)}

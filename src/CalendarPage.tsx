@@ -27,6 +27,8 @@ import { useToast } from "./toast";
 import { exitDelay } from "./useModal";
 import WriteDialog from "./WriteDialog";
 import { clearDraft } from "./drafts";
+import { giveFocus } from "./focus";
+import { useRunFocus } from "./useRunFocus";
 import { useDraft } from "./useDraft";
 import { failedOps } from "./writePhase";
 
@@ -615,6 +617,29 @@ function DayPanel(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.n, !!day]);
 
+  const panel = useRef<HTMLElement>(null);
+  const full = !!day && day.hours >= settings.hours_per_day;
+  const shown = useRef({ date: day?.date, mode, editing });
+  // Opening a form, closing it or finishing the day removes the button in use:
+  // go on in the form, on the button that opened it, or on the day's title.
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = { date: day?.date, mode, editing };
+    // Showing another day is not opening a form: the grid keeps focus.
+    if (!day || was.date !== day.date) return;
+    const at = (q: string) => panel.current?.querySelector<HTMLElement>(q);
+    const title = at(".panel-title");
+    if (mode !== was.mode && mode !== "idle") {
+      giveFocus([at(".panel-form textarea, .panel-form input, .panel-form [aria-checked=true]"), title]);
+    } else if (mode !== was.mode) {
+      giveFocus([at(`[data-opens="${was.mode}"]`), title]);
+    } else if (editing === null && was.editing !== null) {
+      giveFocus([at(`[data-rename="${was.editing}"]`), title]);
+    } else if (full) {
+      giveFocus([title]);
+    }
+  }, [day, mode, editing, full]);
+
   if (!day) {
     return (
       <aside className="day-panel">
@@ -658,9 +683,11 @@ function DayPanel(props: {
   const recurringHours = recurring.reduce((s, r) => s + r.hours, 0);
 
   return (
-    <aside className="day-panel">
+    <aside ref={panel} className="day-panel">
       <header className="panel-head">
-        <h2 className="panel-title">{fmtDayLong(day.date)}</h2>
+        <h2 className="panel-title" tabIndex={-1}>
+          {fmtDayLong(day.date)}
+        </h2>
         <p className={`status-pill s-${day.status}`}>{STATUS_LABEL[day.status]}</p>
         <div className="panel-meter">
           <div className="panel-numbers">
@@ -687,7 +714,7 @@ function DayPanel(props: {
       )}
 
       {!locked && mode === "add" && (
-        <section className="panel-block">
+        <section className="panel-block panel-form">
           <header className="block-head">
             <h3>Ghi logtime vào issue</h3>
           </header>
@@ -702,7 +729,7 @@ function DayPanel(props: {
       )}
 
       {!locked && mode === "leave" && (
-        <section className="panel-block">
+        <section className="panel-block panel-form">
           <header className="block-head">
             <h3>Xin nghỉ ngày {fmtDayShort(day.date)}</h3>
           </header>
@@ -718,11 +745,11 @@ function DayPanel(props: {
 
       {!locked && mode === "idle" && (
         <section className="panel-block panel-actions">
-          <button className="btn primary" onClick={() => setMode("report")}>
+          <button className="btn primary" data-opens="report" onClick={() => setMode("report")}>
             <Icon name="report" size={16} />
             Nhập báo cáo ngày này
           </button>
-          <button className="btn" onClick={() => setMode("add")}>
+          <button className="btn" data-opens="add" onClick={() => setMode("add")}>
             <Icon name="plus" size={16} />
             Ghi logtime vào issue
           </button>
@@ -739,7 +766,7 @@ function DayPanel(props: {
             </button>
           )}
           {!off && (
-            <button className="btn" onClick={() => setMode("leave")}>
+            <button className="btn" data-opens="leave" onClick={() => setMode("leave")}>
               <Icon name="leave" size={16} />
               Xin nghỉ ngày này
             </button>
@@ -795,6 +822,7 @@ function DayPanel(props: {
                     <div className="entry-actions">
                       <button
                         className="nav-btn icon-only"
+                        data-rename={e.id}
                         onClick={() => setEditing(e.id)}
                         disabled={editing !== null || !!plan}
                         aria-label={`Đổi tên task ${title}`}
@@ -853,9 +881,11 @@ function DayReport(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoQuick, f.restored]);
   const busy = ai.running || fetching;
+  const section = useRef<HTMLElement>(null);
+  useRunFocus(section, ai.running, !!view);
 
   return (
-    <section className="panel-block day-report">
+    <section ref={section} className="panel-block panel-form day-report">
       <header className="block-head">
         <h3>Báo cáo ngày {fmtDayShort(date)}</h3>
         <button className="link" onClick={onClose} disabled={busy}>
