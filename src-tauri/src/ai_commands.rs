@@ -241,6 +241,9 @@ pub struct ReportView {
     /// Recurring work due on the reported days, logged before the split.
     #[serde(default)]
     recurring: Vec<FixedEntry>,
+    /// Workdays without a report: left empty and pointed out to the user.
+    #[serde(default)]
+    missing: Vec<NaiveDate>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -350,6 +353,8 @@ pub async fn analyze_report(
     .await?;
     if let Some(d) = day {
         analysis.pin_to_day(d);
+    } else {
+        analysis.keep_reported_days(today);
     }
     // An id outside the offered list is a guess: drop it (the default applies).
     for t in &mut analysis.tasks {
@@ -551,6 +556,11 @@ async fn build_view(
         .filter_map(|e| e.issue.as_ref().map(|i| (e.spent_on, i.id)))
         .collect();
     let recurring = recurring::due(settings, &free, &logged);
+    let missing = if day.is_some() {
+        Vec::new()
+    } else {
+        report::missing_days(&analysis, &days)
+    };
 
     Ok(ReportView {
         analysis,
@@ -559,6 +569,7 @@ async fn build_view(
         skipped_future,
         day,
         recurring,
+        missing,
     })
 }
 

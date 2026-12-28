@@ -19,6 +19,7 @@ const ICONS = {
   recurring: "sync",
   download: "cloud-download",
   server: "server",
+  warning: "warning",
   // Pages
   calendar: "calendar",
   report: "file-text",

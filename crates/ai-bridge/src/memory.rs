@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::report::{DayWeight, ReportAnalysis, ReportTask, tidy_report};
+use crate::report::{DaySource, DayWeight, ReportAnalysis, ReportTask, tidy_report};
 
 /// Most entries kept; the least recently used go first.
 const LIMIT: usize = 500;
@@ -74,10 +74,10 @@ fn strip_marker(line: &str) -> &str {
     let digits = line.chars().take_while(|c| c.is_ascii_digit()).count();
     if digits > 0 && digits <= 2 {
         let rest = &line[digits..];
-        if let Some(r) = rest.strip_prefix('.').or_else(|| rest.strip_prefix(')')) {
-            if r.starts_with(char::is_whitespace) {
-                return r.trim_start();
-            }
+        if let Some(r) = rest.strip_prefix('.').or_else(|| rest.strip_prefix(')'))
+            && r.starts_with(char::is_whitespace)
+        {
+            return r.trim_start();
         }
     }
     line
@@ -235,6 +235,7 @@ pub fn quick_analysis(
     let mut found: BTreeMap<usize, Vec<NaiveDate>> = BTreeMap::new();
     let mut unknown: Vec<String> = Vec::new();
     let mut questions: Vec<String> = Vec::new();
+    let mut reported: Vec<NaiveDate> = Vec::new();
 
     for raw in tidy_report(text).lines() {
         let line = raw.trim();
@@ -286,6 +287,7 @@ pub fn quick_analysis(
                     if !days.contains(&d) {
                         days.push(d);
                     }
+                    reported.push(d);
                 }
                 Some(_) => {}
                 None => questions.push(format!("Không rõ ngày của “{}”.", rest.trim())),
@@ -299,6 +301,7 @@ pub fn quick_analysis(
                     ));
                 } else if words >= 2 && looks_like_work(rest) {
                     unknown.push(rest.trim().to_string());
+                    reported.extend(current);
                 }
             }
         }
@@ -314,6 +317,8 @@ pub fn quick_analysis(
             if more > 0 { format!(" và {more} dòng khác") } else { String::new() }
         ));
     }
+    reported.sort();
+    reported.dedup();
     let tasks: Vec<ReportTask> = found
         .into_iter()
         .map(|(i, mut days)| {
@@ -336,7 +341,11 @@ pub fn quick_analysis(
                 activity_id: None,
                 days: days
                     .into_iter()
-                    .map(|date| DayWeight { date, weight: 1.0 })
+                    .map(|date| DayWeight {
+                        date,
+                        weight: 1.0,
+                        source: DaySource::Report,
+                    })
                     .collect(),
             }
         })
@@ -357,6 +366,7 @@ pub fn quick_analysis(
         period_to: to,
         leave: Vec::new(),
         questions,
+        reported,
         tasks,
     })
 }
@@ -439,6 +449,7 @@ mod tests {
             period_to: d(27),
             leave: vec![],
             questions: vec![],
+            reported: vec![],
             tasks: vec![task("Review module sự kiện (xong)"), task("Việc mới")],
         };
         assert_eq!(m.apply(&mut a), 1);
@@ -509,5 +520,18 @@ Thứ 5 29/10:
             .unwrap_err();
         assert!(err.contains("Không khớp"), "{err}");
         assert!(quick_analysis(&Memory::default(), "x", d(29), None).is_err());
+    }
+
+    #[test]
+    fn quick_analysis_knows_reported_days_without_a_match() {
+        let text = "26/10/2026
+- Sửa feedback công nợ
+27/10/2026
+- Viết tài liệu mới hoàn toàn
+29/10/2026
+- Sửa feedback công nợ";
+        let a = quick_analysis(&memory(), text, d(29), None).unwrap();
+        // 27 was reported though nothing is remembered for it; 28 was not.
+        assert_eq!(a.reported, vec![d(26), d(27), d(29)]);
     }
 }

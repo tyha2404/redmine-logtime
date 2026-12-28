@@ -78,7 +78,7 @@ pub async fn recent_parents(state: State<'_, AppState>) -> CmdResult<Vec<Issue>>
 /// Issues the entries were logged on, latest first, each once.
 fn recent_issue_ids(entries: &[TimeEntry]) -> Vec<u32> {
     let mut sorted: Vec<&TimeEntry> = entries.iter().collect();
-    sorted.sort_by(|a, b| b.spent_on.cmp(&a.spent_on));
+    sorted.sort_by_key(|e| std::cmp::Reverse(e.spent_on));
     let mut ids = Vec::new();
     for id in sorted.iter().filter_map(|e| e.issue.as_ref().map(|i| i.id)) {
         if !ids.contains(&id) {

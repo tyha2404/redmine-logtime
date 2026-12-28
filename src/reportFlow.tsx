@@ -20,7 +20,9 @@ import {
 } from "./api";
 import { fmtDayLong, fmtDayShort, fmtHours } from "./fmt";
 import IssuePicker from "./IssuePicker";
+import { Icon } from "./icons";
 import { buildLeave, type ParentCache } from "./leave";
+import { recurringOnMissing } from "./missing";
 import QuotaRail from "./QuotaRail";
 import { recurringId, recurringItem, subjectOf } from "./recurring";
 import { useToast } from "./toast";
@@ -102,7 +104,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
     setPlans([]);
     setEdits({});
     setWritten({});
-    setOff(new Set());
+    setOff(new Set(v ? recurringOnMissing(v).map(recurringId) : []));
     setChoices(
       Object.fromEntries(
         (v?.tasks ?? []).map((t) => [
@@ -583,6 +585,7 @@ export function ReportResult({
   const view = f.view!;
   const allOn = f.allIds.every((id) => !f.off.has(id));
   const skipped = f.tasks.filter((t) => t.task.days.length === 0);
+  const missing = view.missing ?? [];
   const days = view.days.filter(
     (d) =>
       d.workday ||
@@ -617,6 +620,19 @@ export function ReportResult({
   return (
     <div className={`composer-result${compact ? " is-compact" : ""}`}>
       <p className="composer-sum">{summaryLine(f)}</p>
+
+      {missing.length > 0 && (
+        <div className="missing-alert" role="alert">
+          <Icon name="warning" size={16} />
+          <div>
+            <p>
+              Không có báo cáo cho {missing.map(fmtDayShort).join(", ")}. App không tự điền việc từ kế hoạch tuần vào{" "}
+              {missing.length > 1 ? "các ngày" : "ngày"} này.
+            </p>
+            <p>Nếu anh/chị nghỉ, dùng Xin nghỉ trên Lịch tháng. Nếu có làm, thêm báo cáo ngày rồi phân tích lại.</p>
+          </div>
+        </div>
+      )}
 
       {view.analysis.questions.length > 0 && (
         <div className="ai-questions">
@@ -735,6 +751,7 @@ function DayGroup({
   const state = total > hpd + EPS ? "over" : total + EPS >= hpd ? "full" : day.workday ? "short" : "off";
   const warnings: string[] = [];
   if (!day.workday && plannedHours > EPS) warnings.push("Ngày nghỉ hoặc ngày lễ.");
+  if (f.view?.missing?.includes(day.date)) warnings.push("Không có báo cáo, có thể là ngày nghỉ.");
   if (total > hpd + EPS) warnings.push(`Vượt ${fmtHours(total - hpd)} so với ${fmtHours(hpd)}.`);
   else if (day.workday && total + EPS < hpd)
     warnings.push(`Còn thiếu ${fmtHours(hpd - total)} để đủ ${fmtHours(hpd)}.`);

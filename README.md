@@ -58,7 +58,7 @@ Popup hiện từng mục đã ghi. Mục lỗi có nút **Thử lại phần l�
 
 **Đổi tên task:** logtime đã ghi thì không sửa số giờ hay xoá được, chỉ đổi được tên task. Chọn ngày trên **Lịch tháng**, rê chuột vào một logtime trong **Đã log trên Redmine** rồi bấm biểu tượng bút. App hỏi xác nhận trước khi đổi. Logtime nghỉ phép giữ tên theo quy định của HR nên không đổi tên ở đây.
 
-**Việc lặp lại:** việc cố định như daily, họp sprint: khai báo ở **Cài đặt → Ghi giờ & AI → Việc lặp lại** (issue, số giờ, các ngày trong tuần). Khi phân tích báo cáo hoặc khớp nhanh, mỗi ngày có sẵn các việc này (bỏ tick được) và app trừ giờ của chúng trước khi chia cho việc khác. Trên **Lịch tháng**, ngày còn thiếu có nút ghi nhanh việc lặp lại; nút **Ghi N việc lặp lại** dưới lịch mở danh sách mọi ngày làm việc tới hôm nay còn thiếu việc lặp lại (đã chọn sẵn), bỏ chọn ngày không làm rồi ghi một lần.
+**Việc lặp lại:** việc cố định như daily, họp sprint: khai báo ở **Cài đặt → Ghi giờ & AI → Việc lặp lại** (issue, số giờ, các ngày trong tuần). Khi phân tích báo cáo hoặc khớp nhanh, mỗi ngày có sẵn các việc này (bỏ tick được; ngày không có báo cáo thì chưa tick, vì có thể bạn nghỉ) và app trừ giờ của chúng trước khi chia cho việc khác. Trên **Lịch tháng**, ngày còn thiếu có nút ghi nhanh việc lặp lại; nút **Ghi N việc lặp lại** dưới lịch mở danh sách mọi ngày làm việc tới hôm nay còn thiếu việc lặp lại (đã chọn sẵn), bỏ chọn ngày không làm rồi ghi một lần.
 
 **Xin nghỉ:** lần đầu vào **Cài đặt → Lịch & nghỉ phép → Nghỉ phép → Tìm trên Redmine** → **Lưu cài đặt**. Sau đó **Lịch tháng** → chọn ngày làm việc → **Xin nghỉ ngày này**. Xem số ngày nghỉ còn lại ở trang **Ngày nghỉ**.
 

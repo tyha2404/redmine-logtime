@@ -12,7 +12,7 @@ mock:
 	VITE_MOCK=1 npx vite --port 1430
 
 test:
-	cargo test --workspace && npx tsc --noEmit
+	cargo test --workspace && npx tsc --noEmit && node --test tests/*.test.mjs
 
 # Rust: rustfmt defaults. TypeScript/CSS: Prettier (.prettierrc.json).
 fmt:

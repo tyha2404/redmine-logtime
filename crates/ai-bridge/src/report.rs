@@ -9,10 +9,25 @@ use logtime_core::recurring::FixedEntry;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// What kind of text says the work was done on a date.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DaySource {
+    /// A report for that very day.
+    #[default]
+    Report,
+    /// A look back at a range of dates.
+    Summary,
+    /// What was going to be done, such as the week's opening message.
+    Plan,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DayWeight {
     pub date: NaiveDate,
     pub weight: f64,
+    #[serde(default)]
+    pub source: DaySource,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -56,6 +71,10 @@ pub struct ReportAnalysis {
     pub leave: Vec<LeaveDay>,
     #[serde(default)]
     pub questions: Vec<String>,
+    /// Dates the user did report on, also when none of the work was recognised
+    /// or all of it is already logged. Filled by the app, not the model.
+    #[serde(default)]
+    pub reported: Vec<NaiveDate>,
     pub tasks: Vec<ReportTask>,
 }
 
@@ -95,6 +114,15 @@ pub struct DayPlan {
     pub leave_hours: f64,
     pub allocations: Vec<Allocation>,
     pub warnings: Vec<String>,
+}
+
+/// Workdays with free hours that the user neither reported on nor took off.
+/// Nothing is filled in for them: they may have been days off.
+pub fn missing_days(analysis: &ReportAnalysis, days: &[DayCapacity]) -> Vec<NaiveDate> {
+    days.iter()
+        .filter(|d| d.workday && d.capacity > 0.0 && !analysis.reported.contains(&d.date))
+        .map(|d| d.date)
+        .collect()
 }
 
 /// Splits each day's free hours across the report tasks done that day,
@@ -206,8 +234,9 @@ pub fn schema() -> Value {
                     "comment": {"type": "string"},
                     "activity_id": {"type": ["integer", "null"]},
                     "days": {"type": "array", "items": {
-                        "type": "object", "required": ["date", "weight"],
-                        "properties": {"date": date, "weight": {"type": "number", "minimum": 0}}
+                        "type": "object", "required": ["date", "weight", "source"],
+                        "properties": {"date": date, "weight": {"type": "number", "minimum": 0},
+                                       "source": {"type": "string", "enum": ["report", "summary", "plan"]}}
                     }}
                 }
             }}
@@ -315,8 +344,14 @@ Here "tuần này" is just habit: the single date makes it the report for 27/10;
 - If dates contradict each other or look like typos, choose the most plausible and ask in `questions`.
 
 ### Plans, summaries and daily reports
-- Count each piece of work once per date. When a date has its own day-level report, that report is the record for that date; a weekly plan or summary only fills dates with no day-level report.
-- Work that only appears in a plan, while the covered dates all have their own reports, was probably not done: leave it out of `tasks` and ask in `questions`.
+- Count each piece of work once per date. When a date has its own day-level report, that report is the record for that date.
+- A weekly plan or summary never fills a date that has no day-level report: the developer may have been off that day. The app points those dates out to the user, so do not guess work for them.
+- Mark where each entry of `days` comes from in `source`, and list planned and summarised dates too (the app drops them when they must not count):
+  - "report": a day-level report for that date, or a line in one that names the date as worked on.
+  - "summary": a text looking back at a range of dates, without saying what was done on which date.
+  - "plan": work announced for a range of dates. A message for a whole week sent at its start (often the one that opens the thread, with the daily reports as replies) is a plan, even when it calls itself a report ("báo cáo").
+  - When a date has more than one, use "report" over "summary" over "plan".
+- Work that only appears in a plan, while the covered dates all have their own reports, was probably not done: keep its days marked "plan".
 - Several reports for one date are combined; an explicit correction ("sửa lại", "cập nhật") replaces what it corrects.
 
 ### Lines and tasks
@@ -333,7 +368,7 @@ Here "tuần này" is just habit: the single date makes it the report for 27/10;
 ## The same task on several days
 - One piece of work is ONE task with one `key`, however many days or messages mention it (e.g. the same line reported on four days is one task with those four dates). List every date it was worked on in `days`.
 - Treat lines as the same work when they differ only in wording, progress or status markers ("tiếp tục", "đang làm", "50%", "xong", "WIP"…), or share an issue number. Leave those markers out of subtask_subject and comment.
-- A range on a line ("26/10 - 28/10", "T2-T4", "cả tuần") means every working date in it.
+- A range on a line ("26/10 - 28/10", "T2-T4", "cả tuần") means every working date in it, with the `source` of the text the line is in.
 - Different work under the same feature stays separate tasks; they may share the parent.
 - An issue number in the report (e.g. #1234): use it as existing_subtask_id when it is the developer's own sub-task, otherwise as the parent.
 
@@ -345,16 +380,16 @@ Names in a report are rarely exact: people shorten, abbreviate, drop accents, ch
 - If no project fits, search issues across all projects by the feature keywords before giving up. Say in `parent_reason` which project you matched and why when the match is loose, and lower `parent_confidence` accordingly.
 
 ## What to produce
-- period_from / period_to: the first and last work dates you kept (not leftovers, not dates after today).
+- period_from / period_to: the first and last dates the reports, plans and summaries cover (not leftovers, not dates after today).
 - leave: days the report says the developer was off ("nghỉ phép", "nghỉ ốm", "off", "nghỉ nửa ngày" = {half}h). kind: "sick" for unplanned or ill ("đột xuất", "ốm", "bệnh"), "unpaid" for "không lương", otherwise "annual".
 - tasks: one per distinct piece of work (not per line or per message):
-  - days: every working date it was done on, by the rules above. Skip leave-only days. `weight` = its share of that date: 1 for a normal line, bigger only if the report says it took most of the day. When a line states its time ("2h", "nửa ngày", "cả ngày"), give every line of that date its hours as weight instead, so the date adds up to {hpd}h (e.g. "2h" plus two other lines → 2, 3, 3). Do not compute hours otherwise.
+  - days: every working date it was done on or planned for, with its `source`, by the rules above. Skip leave-only days. `weight` = its share of that date: 1 for a normal line, bigger only if the report says it took most of the day. When a line states its time ("2h", "nửa ngày", "cả ngày"), give every line of that date its hours as weight instead, so the date adds up to {hpd}h (e.g. "2h" plus two other lines → 2, 3, 3). Do not compute hours otherwise.
   - parent_issue_id: the BA parent task this work belongs to. Search with GET /issues.json (project_id, tracker_id, status_id=open or *, subject=~keyword, limit=100) and follow the rules above. Prefer open parents in the hinted project. null if nothing fits — never invent ids.
   - parent_confidence 0–1 and parent_reason (Vietnamese, one sentence).
   - existing_subtask_id: if the parent already has a child assigned to the current user (GET /issues.json?parent_id=…&status_id=*) that matches this work, its id; else null.
   - subtask_subject: Vietnamese sub-task title following the naming conventions, from the report line.
   - comment: short Vietnamese time-entry comment.
-{activity_rule}- questions: short Vietnamese questions for anything the user should check: unclear dates, unknown project, planned-but-unreported work, ignored leftovers, attendance requests outside the period. Empty if none.
+{activity_rule}- questions: short Vietnamese questions for anything the user should check: unclear dates, unknown project, ignored leftovers, attendance requests outside the period. Empty if none.
 
 {day_rule}Keep it under ~60 Redmine requests. The report follows between the markers.
 
@@ -390,7 +425,7 @@ Names in a report are rarely exact: people shorten, abbreviate, drop accents, ch
         day_rule = ctx
             .day
             .map(|d| format!(
-                "## This is a report for ONE day\nEvery line was done on {d} ({wd}). Set period_from = period_to = {d} and give every task exactly that one day. Ignore other dates mentioned.\n\n",
+                "## This is a report for ONE day\nEvery line was done on {d} ({wd}). Set period_from = period_to = {d} and give every task exactly that one day with source \"report\". Ignore other dates mentioned.\n\n",
                 wd = chrono::Datelike::weekday(&d)
             ))
             .unwrap_or_default(),
@@ -398,16 +433,58 @@ Names in a report are rarely exact: people shorten, abbreviate, drop accents, ch
 }
 
 impl ReportAnalysis {
+    /// Keeps only the days the user reported on. A plan is no proof of work,
+    /// so its days go; a summary of several dates counts only when there is
+    /// no daily report at all. The period still covers the dropped dates up to
+    /// `today`, so `missing_days` can point at them.
+    pub fn keep_reported_days(&mut self, today: NaiveDate) {
+        let all = || self.tasks.iter().flat_map(|t| &t.days);
+        let daily = all().any(|d| d.source == DaySource::Report);
+        let kept = |d: &DayWeight| match d.source {
+            DaySource::Report => true,
+            DaySource::Summary => !daily,
+            DaySource::Plan => false,
+        };
+        let mut reported: Vec<NaiveDate> = all().filter(|d| kept(d)).map(|d| d.date).collect();
+        reported.sort();
+        reported.dedup();
+        let seen: Vec<NaiveDate> = all().map(|d| d.date).filter(|d| *d <= today).collect();
+        for d in seen {
+            self.period_from = self.period_from.min(d);
+            self.period_to = self.period_to.max(d);
+        }
+        self.reported = reported;
+
+        let mut unreported = Vec::new();
+        self.tasks.retain_mut(|t| {
+            let had_days = !t.days.is_empty();
+            t.days.retain(kept);
+            let keep = !(had_days && t.days.is_empty());
+            if !keep {
+                unreported.push(format!("“{}”", t.text));
+            }
+            keep
+        });
+        if !unreported.is_empty() {
+            self.questions.push(format!(
+                "Chỉ có trong kế hoạch hoặc tổng kết tuần, không có trong báo cáo ngày nên không ghi: {}.",
+                unreported.join(", ")
+            ));
+        }
+    }
+
     /// Pins a single-day report to `day`, whatever dates the model chose.
     pub fn pin_to_day(&mut self, day: NaiveDate) {
         self.period_from = day;
         self.period_to = day;
+        self.reported = vec![day];
         self.leave.retain(|l| l.date == day);
         for t in &mut self.tasks {
             let weight = t.days.iter().map(|d| d.weight).fold(0.0, f64::max);
             t.days = vec![DayWeight {
                 date: day,
                 weight: if weight > 0.0 { weight } else { 1.0 },
+                source: DaySource::Report,
             }];
         }
     }
@@ -501,6 +578,7 @@ mod tests {
                 .map(|&x| DayWeight {
                     date: d(x),
                     weight: 1.0,
+                    source: DaySource::Report,
                 })
                 .collect(),
         };
@@ -509,6 +587,7 @@ mod tests {
             period_to: d(30),
             leave: vec![],
             questions: vec![],
+            reported: vec![],
             tasks: vec![task("a", &[26, 27]), task("b", &[27])],
         };
         assert_eq!(a.demands(&[]).len(), 3);
@@ -534,6 +613,7 @@ mod tests {
                 .map(|&(x, w)| DayWeight {
                     date: d(x),
                     weight: w,
+                    source: DaySource::Report,
                 })
                 .collect(),
         };
@@ -542,6 +622,7 @@ mod tests {
             period_to: d(28),
             leave: vec![],
             questions: vec![],
+            reported: vec![],
             tasks: vec![task("a", &[(26, 3.0), (27, 1.0)]), task("b", &[(26, 1.0)])],
         };
         let cap = |x: u32, existing: f64| DayCapacity {
@@ -601,6 +682,7 @@ mod tests {
                 .map(|&x| DayWeight {
                     date: d(x),
                     weight: 1.0,
+                    source: DaySource::Report,
                 })
                 .collect(),
         }
@@ -623,6 +705,7 @@ mod tests {
             period_to: d(28),
             leave: vec![],
             questions: vec![],
+            reported: vec![],
             tasks: vec![
                 task("a", "Sửa feedback công nợ", Some(4), &[26, 27]),
                 task("b", "Review Module Sự kiện", None, &[27, 28]),
@@ -670,6 +753,7 @@ mod tests {
                 },
             ],
             questions: vec![],
+            reported: vec![],
             tasks: vec![task("a", "x", None, &[26, 27])],
         };
         a.pin_to_day(d(29));
@@ -679,7 +763,8 @@ mod tests {
             a.tasks[0].days,
             vec![DayWeight {
                 date: d(29),
-                weight: 1.0
+                weight: 1.0,
+                source: DaySource::Report,
             }]
         );
     }
@@ -769,5 +854,106 @@ mod tests {
         assert!(tidy.starts_with("Dạ em xin gửi báo cáo công việc tuần này 02/12/2026 ạ\nImport key\n\n[Gửi lúc Thứ hai 26/10"));
         assert!(tidy.find("26/10/2026 09:35").unwrap() < tidy.find("27/10/2026 09:23").unwrap());
         assert_eq!(tidy_report("  - Sửa feedback\n"), "- Sửa feedback");
+    }
+
+    fn cap(day: u32, existing: f64, leave: f64) -> DayCapacity {
+        DayCapacity {
+            date: d(day),
+            workday: true,
+            existing_hours: existing,
+            leave_hours: leave,
+            capacity: 8.0 - existing - leave,
+        }
+    }
+
+    fn from(source: DaySource, mut t: ReportTask) -> ReportTask {
+        t.days.iter_mut().for_each(|x| x.source = source);
+        t
+    }
+
+    fn dates(t: &ReportTask) -> Vec<NaiveDate> {
+        t.days.iter().map(|x| x.date).collect()
+    }
+
+    fn analysis(from: u32, to: u32, tasks: Vec<ReportTask>) -> ReportAnalysis {
+        ReportAnalysis {
+            period_from: d(from),
+            period_to: d(to),
+            leave: vec![],
+            questions: vec![],
+            reported: vec![],
+            tasks,
+        }
+    }
+
+    #[test]
+    fn weekly_plan_never_fills_a_day_without_a_report() {
+        // Planned for the whole week, reported on 26 and 28 only.
+        let mut mixed = task("a", "Sửa feedback công nợ", None, &[26, 27, 28, 29, 30]);
+        for x in &mut mixed.days {
+            if ![d(26), d(28)].contains(&x.date) {
+                x.source = DaySource::Plan;
+            }
+        }
+        let only_planned = from(DaySource::Plan, task("b", "Viết tài liệu", None, &[27]));
+        // The model left the unreported end of the week out of the period.
+        let mut a = analysis(26, 28, vec![mixed, only_planned]);
+        a.keep_reported_days(d(29));
+
+        assert_eq!(a.tasks.len(), 1);
+        assert_eq!(dates(&a.tasks[0]), vec![d(26), d(28)]);
+        assert_eq!(a.reported, vec![d(26), d(28)]);
+        // The plan's dates stay in view, up to today, so the gap is noticed.
+        assert_eq!((a.period_from, a.period_to), (d(26), d(29)));
+        assert!(a.questions.join(" ").contains("Viết tài liệu"));
+    }
+
+    #[test]
+    fn summary_counts_only_without_any_daily_report() {
+        let summary = || from(DaySource::Summary, task("s", "Tổng kết", None, &[26, 27]));
+        let mut alone = analysis(26, 27, vec![summary()]);
+        alone.keep_reported_days(d(29));
+        assert_eq!(dates(&alone.tasks[0]), vec![d(26), d(27)]);
+        assert_eq!(alone.reported, vec![d(26), d(27)]);
+
+        let mut mixed = analysis(26, 27, vec![summary(), task("a", "Họp", None, &[26])]);
+        mixed.keep_reported_days(d(29));
+        assert_eq!(mixed.tasks.len(), 1);
+        assert_eq!(mixed.tasks[0].key, "a");
+        assert_eq!(mixed.reported, vec![d(26)]);
+    }
+
+    #[test]
+    fn missing_days_are_free_workdays_without_report_or_leave() {
+        let mut a = analysis(26, 31, vec![]);
+        a.reported = vec![d(26)];
+        let weekend = DayCapacity {
+            workday: false,
+            capacity: 0.0,
+            ..cap(31, 0.0, 0.0)
+        };
+        let days = [
+            cap(26, 0.0, 0.0), // reported
+            cap(27, 0.0, 0.0), // nothing at all
+            cap(28, 0.0, 4.0), // half a day off, the rest unexplained
+            cap(29, 0.0, 8.0), // off
+            cap(30, 8.0, 0.0), // already full on Redmine
+            weekend,
+        ];
+        assert_eq!(missing_days(&a, &days), vec![d(27), d(28)]);
+    }
+
+    #[test]
+    fn prompt_asks_where_each_day_comes_from() {
+        let p = prompt_without_activities();
+        assert!(!p.contains("only fills dates with no day-level report"));
+        assert!(p.contains("never fills a date"));
+        let day = &schema()["properties"]["tasks"]["items"]["properties"]["days"]["items"];
+        assert!(
+            day["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("source"))
+        );
     }
 }

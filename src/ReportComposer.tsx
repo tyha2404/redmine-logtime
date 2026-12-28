@@ -11,7 +11,7 @@ const EXAMPLE = `Dạ em xin gửi báo cáo công việc tuần này 27/10/2026
 Sửa feedback công nợ
 Review Module Sự kiện
 
-Dán một hoặc nhiều báo cáo ngày, kế hoạch tuần (26/10/2026 - 30/10/2026), hoặc bấm “Lấy từ Google Chat”.`;
+Dán một hoặc nhiều báo cáo ngày (kế hoạch tuần không được tính là đã làm), hoặc bấm “Lấy từ Google Chat”.`;
 
 /** A request from the calendar: report these short days (ISO dates) in one go. */
 export type FillAsk = { dates: string[]; n: number };

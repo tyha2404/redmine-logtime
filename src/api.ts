@@ -375,6 +375,8 @@ export interface ReportView {
   day: string | null;
   /** Recurring work due on the reported days (absent in reports saved by older versions). */
   recurring?: FixedEntry[];
+  /** Workdays without a report, maybe days off (absent in reports saved by older versions). */
+  missing?: string[];
 }
 
 export interface DayPlan {

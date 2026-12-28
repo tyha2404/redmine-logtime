@@ -481,6 +481,23 @@ async function runOps(batch: Batch, pick: (op: Op) => boolean, fail: (op: Op) =>
   return structuredClone(batch);
 }
 
+/** `&gap=1`: nothing was reported on 28/10, like report::missing_days. */
+function withGap(view: ReportView): ReportView {
+  const gap = iso(28);
+  if (new URLSearchParams(location.search).get("gap") !== "1" || view.day) return view;
+  const tasks = view.tasks.map((t) => ({
+    ...t,
+    task: { ...t.task, days: t.task.days.filter((d) => d.date !== gap) },
+  }));
+  return {
+    ...view,
+    tasks,
+    analysis: { ...view.analysis, leave: [], tasks: tasks.map((t) => t.task) },
+    days: view.days.map((d) => (d.date === gap ? { ...d, leave_hours: 0, capacity: HPD } : d)),
+    missing: [gap],
+  };
+}
+
 /** Recurring work due on a report's days, like build_view (recurring::due). */
 function withRecurring(view: ReportView): ReportView {
   const recurring: FixedEntry[] = [];
@@ -765,7 +782,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
         v.days = [{ date: day, workday: true, existing_hours: 0, leave_hours: 0, capacity: HPD }];
         v.day = day;
       }
-      return delay(withRecurring(v), 300);
+      return delay(withRecurring(withGap(v)), 300);
     }
     case "remember_tasks": {
       for (const t of args.tasks as LearnedTask[]) {
@@ -785,7 +802,9 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       const slot = String(args.day ?? "");
       const text = String(args.text);
       lastReports.set(slot, { text, view: null });
-      const view = withRecurring(args.day ? { ...REPORT_VIEW, day: args.day as string } : structuredClone(WEEK_VIEW));
+      const view = withRecurring(
+        args.day ? { ...REPORT_VIEW, day: args.day as string } : withGap(structuredClone(WEEK_VIEW)),
+      );
       return delay(view, 1200).then((v) => (lastReports.set(slot, { text, view: v }), v));
     }
     case "discover_leave":

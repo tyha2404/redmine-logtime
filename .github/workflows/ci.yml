@@ -27,6 +27,7 @@ jobs:
       - name: Định dạng code (sửa bằng make fmt)
         run: cargo fmt --all --check && npx prettier --check src
       - run: npx tsc --noEmit
+      - run: node --test tests/*.test.mjs
       - run: cargo test --workspace
       - name: Cú pháp script
         run: for f in scripts/*.sh scripts/ci/*.sh; do bash -n "$f"; done

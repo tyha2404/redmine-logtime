@@ -1748,6 +1748,25 @@ select::-ms-expand {
   padding: 1px 0;
 }
 
+.missing-alert {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--missing) 12%, transparent);
+  border-radius: var(--radius-m);
+}
+.missing-alert .codicon {
+  flex: none;
+  color: var(--missing);
+}
+.missing-alert p {
+  margin: 0;
+}
+.missing-alert p:first-child {
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+
 .ai-questions {
   padding: 12px 14px;
   background: color-mix(in srgb, var(--partial) 12%, transparent);
@@ -3381,6 +3400,7 @@ textarea {
 .rday-group,
 .rentry-editor,
 .ai-log,
+.missing-alert,
 .ai-questions,
 .notice,
 .batch-body,
