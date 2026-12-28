@@ -77,6 +77,7 @@ export default function HistoryPage() {
                   )}
                   {count("failed") > 0 && <span className="text-missing">{count("failed")} lỗi</span>}
                   {count("undone") > 0 && <span className="muted">{count("undone")} đã hoàn tác</span>}
+                  {count("replaced") > 0 && <span className="muted">{count("replaced")} chuyển sang lần ghi sau</span>}
                   {subtasks > 0 && <span className="muted">{subtasks} task con</span>}
                   {interrupted && <span className="text-partial">bị gián đoạn</span>}
                 </span>
@@ -89,13 +90,18 @@ export default function HistoryPage() {
                     {b.ops.map((op) => (
                       <li key={op.id} className={`op is-${op.status}`}>
                         <span className="op-mark" aria-hidden>
-                          {{ done: "✓", failed: "✕", undone: "↺", pending: "…", running: "…" }[op.status]}
+                          {
+                            { done: "✓", failed: "✕", undone: "↺", replaced: "↷", pending: "…", running: "…" }[
+                              op.status
+                            ]
+                          }
                         </span>
                         <span>
                           {describeOp(op, b.ops)}
                           {op.payload.op === "create_time_entry" && op.result_id && (
                             <span className="muted"> (entry {op.result_id})</span>
                           )}
+                          {op.status === "replaced" && <span className="muted"> (chuyển sang lần ghi sau)</span>}
                           {op.error && <span className="op-error">{op.error}</span>}
                           {op.payload.op === "create_subtask" && op.status === "failed" && (
                             <SubtaskFieldInputs subtaskKey={op.payload.key} state={fields} />

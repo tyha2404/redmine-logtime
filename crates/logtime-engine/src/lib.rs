@@ -4,6 +4,7 @@ pub mod exec;
 pub mod fields;
 pub mod model;
 pub mod plan;
+pub mod replace;
 mod store;
 
 pub use store::Store;

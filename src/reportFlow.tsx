@@ -29,6 +29,7 @@ import { useToast } from "./toast";
 import { useAiRun } from "./useAiRun";
 import { SubtaskFieldInputs, useSubtaskFields } from "./SubtaskFields";
 import WriteDialog from "./WriteDialog";
+import { failedOps, replacedBy } from "./writePhase";
 
 const EPS = 1e-6;
 /** `parent_reason` of a task settled from the remembered choices (ai-bridge memory.rs). */
@@ -90,6 +91,8 @@ export function useReportFlow(day: string | null, settings: Settings) {
   const [edits, setEdits] = useState<Record<string, number>>({});
   /** Hours written to Redmine from this analysis, by item id. */
   const [written, setWritten] = useState<Record<string, number>>({});
+  /** Entries Redmine refused, by item id: writing them again replaces these ops. */
+  const [refused, setRefused] = useState<Record<string, number>>({});
   /** The user's sub-tasks under each parent, to log on one that exists. */
   const [children, setChildren] = useState<Record<number, IssueBrief[]>>({});
   const asked = useRef(new Set<number>());
@@ -104,6 +107,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
     setPlans([]);
     setEdits({});
     setWritten({});
+    setRefused({});
     setOff(new Set(v ? recurringOnMissing(v).map(recurringId) : []));
     setChoices(
       Object.fromEntries(
@@ -444,7 +448,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
       setNotice(errorText(e));
       return null;
     }
-    return { items, subtasks };
+    return { items, subtasks, replaces: replacedBy(items, refused) };
   };
 
   /**
@@ -455,6 +459,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
   const afterWrite = async (batch: Batch): Promise<number> => {
     // A refusal tells which fields the remaining rows have to ask for.
     if (batch.ops.some((o) => o.payload.op === "create_subtask" && o.status === "failed")) fields.reload();
+    setRefused((r) => ({ ...r, ...failedOps(batch) }));
     const done = batch.ops.filter((o) => o.payload.op === "create_time_entry" && o.status === "done");
     if (done.length === 0) return 0;
     const now = { ...written };

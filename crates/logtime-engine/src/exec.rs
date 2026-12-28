@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use redmine_client::{NewIssue, NewTimeEntry, RedmineClient};
+use redmine_client::{NewIssue, NewTimeEntry, RedmineClient, TimeEntry};
 
 use crate::model::{Batch, Op, OpPayload, OpStatus, PlanItem, SubtaskDraft, Target};
 use crate::store::Store;
@@ -126,9 +126,13 @@ pub async fn undo_batch(
     store.batch(batch_id)
 }
 
-fn ensure_same_server(batch: &Batch, current_url: &str) -> Result<()> {
+pub(crate) fn same_server(a: &str, b: &str) -> bool {
     let norm = |u: &str| u.trim().trim_end_matches('/').to_lowercase();
-    if norm(&batch.redmine_url) == norm(current_url) {
+    norm(a) == norm(b)
+}
+
+fn ensure_same_server(batch: &Batch, current_url: &str) -> Result<()> {
+    if same_server(&batch.redmine_url, current_url) {
         Ok(())
     } else {
         Err(Error::Invalid(format!(
@@ -177,6 +181,13 @@ async fn create_subtask(
     Ok(issue.id)
 }
 
+/// Whether a time entry on Redmine is what `item` asked for.
+pub(crate) fn is_entry_of(e: &TimeEntry, item: &PlanItem, issue_id: u32) -> bool {
+    e.issue.as_ref().is_some_and(|i| i.id == issue_id)
+        && (e.hours - item.hours).abs() < EPS
+        && e.comments.as_deref().unwrap_or("") == item.comments
+}
+
 async fn create_entry(
     store: &Store,
     client: &RedmineClient,
@@ -192,12 +203,10 @@ async fn create_entry(
     };
     if interrupted {
         let same_day = client.my_time_entries(item.date, item.date).await?;
-        if let Some(found) = same_day.iter().find(|e| {
-            !taken.contains(&e.id)
-                && e.issue.as_ref().is_some_and(|i| i.id == issue_id)
-                && (e.hours - item.hours).abs() < EPS
-                && e.comments.as_deref().unwrap_or("") == item.comments
-        }) {
+        if let Some(found) = same_day
+            .iter()
+            .find(|e| !taken.contains(&e.id) && is_entry_of(e, item, issue_id))
+        {
             return Ok(found.id);
         }
     }

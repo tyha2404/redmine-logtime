@@ -230,6 +230,8 @@ export interface WritePlan {
   subtasks: SubtaskDraft[];
   items: PlanItem[];
   renames?: IssueRename[];
+  /** Failed ops of earlier batches that these items write again, so they are not retried as well. */
+  replaces?: number[];
 }
 
 /** What the user chose for a report line, remembered after a write. */
@@ -254,7 +256,7 @@ export type OpPayload =
   | ({ op: "create_time_entry" } & PlanItem)
   | ({ op: "rename_issue" } & IssueRename);
 
-export type OpStatus = "pending" | "running" | "done" | "failed" | "undone";
+export type OpStatus = "pending" | "running" | "done" | "failed" | "undone" | "replaced";
 
 export interface Op {
   id: number;

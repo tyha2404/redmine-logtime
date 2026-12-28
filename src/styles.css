@@ -1591,6 +1591,9 @@ select::-ms-expand {
 .op.is-failed .op-mark {
   color: var(--missing);
 }
+.op.is-replaced {
+  color: var(--ink-2);
+}
 .op.is-undone {
   color: var(--ink-2);
   text-decoration: line-through;

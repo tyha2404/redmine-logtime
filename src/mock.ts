@@ -420,6 +420,37 @@ const listeners = new Map<string, Set<EventCallback<unknown>>>();
 const emit = (event: string, payload: unknown) =>
   listeners.get(event)?.forEach((cb) => cb({ event, id: 0, payload } as Parameters<EventCallback<unknown>>[0]));
 const failOnce = new URLSearchParams(location.search).has("writefail");
+// ?retryfail=1: the first retry finds no connection.
+let retryFails = new URLSearchParams(location.search).has("retryfail");
+
+/** Like logtime-engine::replace: ops that did not get through and that `plan` writes again. */
+function retireReplaced(plan: WritePlan) {
+  for (const b of BATCHES) {
+    for (const op of b.ops) {
+      const p = op.payload;
+      if (p.op !== "create_time_entry" || op.status !== "failed") continue;
+      const same = plan.items.some(
+        (i) =>
+          i.date === p.date &&
+          i.hours === p.hours &&
+          i.comments === p.comments &&
+          JSON.stringify(i.target) === JSON.stringify(p.target),
+      );
+      if (same || plan.replaces?.includes(op.id)) Object.assign(op, { status: "replaced", error: null });
+    }
+    for (const op of b.ops) {
+      const p = op.payload;
+      if (p.op !== "create_subtask" || op.status !== "failed") continue;
+      const uses = b.ops.filter(
+        (o) =>
+          o.payload.op === "create_time_entry" &&
+          o.payload.target.type === "new_subtask" &&
+          o.payload.target.key === p.key,
+      );
+      if (uses.every((o) => o.status === "replaced")) Object.assign(op, { status: "replaced", error: null });
+    }
+  }
+}
 // ?needfield=1: new sub-tasks need the custom field "Epic type".
 const needField = new URLSearchParams(location.search).has("needfield");
 let epicType: string | string[] | null = null;
@@ -965,6 +996,7 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
           error: null,
         })),
       };
+      retireReplaced(plan);
       BATCHES.unshift(batch);
       const last = batch.ops.at(-1)!.id;
       return runOps(
@@ -975,6 +1007,11 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
       );
     }
     case "retry_batch": {
+      if (retryFails) {
+        retryFails = false;
+        await delay(null, 350);
+        throw "Không kết nối được tới Redmine.";
+      }
       const batch = BATCHES.find((b) => b.id === args.batchId)!;
       const fields = (args.fields ?? {}) as Record<string, CustomField[]>;
       for (const { payload, status } of batch.ops)

@@ -9,7 +9,7 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
 ## Commands beyond AGENTS.md
 
 - Single Rust test: `cargo test -p ai-bridge tidy_report` (crate + test name filter).
-- Mock UI: `make mock`, then open `http://localhost:1430/?page=calendar`. Other pages are `review`, `leave`, `history` and `settings`; `?setup=1` shows the first-run screen. Mock flags: `&gchat=0` (Google Chat not connected) and `&writefail=1` (the last time entry of each write fails, to exercise retry).
+- Mock UI: `make mock`, then open `http://localhost:1430/?page=calendar`. Other pages are `review`, `leave`, `history` and `settings`; `?setup=1` shows the first-run screen. Mock flags: `&gchat=0` (Google Chat not connected) and `&writefail=1` (the last time entry of each write fails, to exercise retry); add `&retryfail=1` to make the first retry find no connection.
 - In mock, "today" is pinned to 2026-10-29 (`TODAY` in `src/mock.ts`).
 - Real-Redmine examples (Docker only): `cargo run -p logtime-engine --example local_e2e` and `cargo run -p ai-bridge --example local_ai`. The second one uses the agent's quota (`AI_AGENT=agy|opencode`, `AI_MODEL` pick another).
 - Real OS keychain round trip (throwaway item): `cargo test -p redmine-logtime real_keychain -- --ignored`.
@@ -55,6 +55,7 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
    - `write_plan` stores a batch in SQLite (`logtime-engine::store`), and `exec::run_batch` runs its ops.
    - Failed ops stay failed until `retry_batch` (`Store::reset_failed`).
    - A new sub-task's `key` makes re-runs idempotent.
+   - Writing a failed entry again in a new batch retires the old op (`logtime-engine::replace`, status `replaced`), so the history does not offer it for retry too. Entries the user changed since are named by `WritePlan::replaces` (`src/writePhase.ts`); identical ones are recognised. An `uncertain` one already on Redmine refuses the write.
    - Undo deletes created entries and gives renamed issues their old name back; sub-tasks remain.
    - Logged time is never edited or deleted (a user rule): the only change to logged work is renaming its issue. A `WritePlan` can carry `renames` (`IssueRename`, op `rename_issue`, `RedmineClient::rename_issue`, run first); `write_plan` refreshes each one's `before` from Redmine (`plan::refresh_renames`) for undo. The calendar's `DayPanel` builds one from `RenameTask` (not for leave entries).
    - `write_plan` re-validates with `logtime_engine::plan::check_plan` (hours, targets, ≤ 24h per day including Redmine's hours) before creating the batch.

@@ -26,6 +26,7 @@ import { fmtDays } from "./leave";
 import { useToast } from "./toast";
 import { exitDelay } from "./useModal";
 import WriteDialog from "./WriteDialog";
+import { failedOps } from "./writePhase";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
@@ -590,6 +591,9 @@ function DayPanel(props: {
   );
   /** A form's entries waiting for "Ghi ngay" in the confirmation dialog. */
   const [plan, setPlan] = useState<WritePlan | null>(null);
+  /** Ops of the open form that Redmine refused: sending the form again replaces them. */
+  const [refused, setRefused] = useState<number[]>([]);
+  useEffect(() => setRefused([]), [mode]);
   /** The tray's quick-match request being run (remounts the report on each). */
   const [quickRun, setQuickRun] = useState(0);
   /** The logged entry whose task is being renamed in place. */
@@ -624,7 +628,8 @@ function DayPanel(props: {
   const closed = (batch: Batch | null) => {
     setPlan(null);
     const ok = batch?.ops.filter((o) => isMainOp(o) && o.status === "done").length ?? 0;
-    if (!batch || ok === 0) return;
+    if (!batch) return;
+    if (ok === 0) return setRefused(Object.values(failedOps(batch)));
     setMode("idle");
     setEditing(null);
     onWritten();
@@ -678,7 +683,7 @@ function DayPanel(props: {
             date={day.date}
             settings={settings}
             remainingHours={remaining}
-            onAdd={(items, subtasks) => setPlan({ items, subtasks })}
+            onAdd={(items, subtasks) => setPlan({ items, subtasks, replaces: refused })}
             onCancel={() => setMode("idle")}
           />
         </section>
@@ -694,7 +699,7 @@ function DayPanel(props: {
             settings={settings}
             onOpenSettings={onOpenSettings}
             onCancel={() => setMode("idle")}
-            onAdd={(item, subtask) => setPlan({ items: [item], subtasks: [subtask] })}
+            onAdd={(item, subtask) => setPlan({ items: [item], subtasks: [subtask], replaces: refused })}
           />
         </section>
       )}

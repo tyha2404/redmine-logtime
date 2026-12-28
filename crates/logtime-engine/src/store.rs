@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -44,6 +45,15 @@ CREATE TABLE IF NOT EXISTS subtasks (
 /// Local SQLite store: write batches (the audit trail used by undo and retry).
 pub struct Store {
     conn: Mutex<Connection>,
+}
+
+/// An op that has not got through, with what a later write needs to know.
+pub(crate) struct UnfinishedOp {
+    pub batch_id: i64,
+    pub redmine_url: String,
+    /// Its request may have reached Redmine all the same.
+    pub uncertain: bool,
+    pub op: Op,
 }
 
 impl Store {
@@ -167,6 +177,68 @@ impl Store {
              WHERE batch_id = ?1 AND status = 'failed'",
             params![batch_id],
         )?)
+    }
+
+    /// Every op of every batch that is still to retry or resume, latest first.
+    pub(crate) fn unfinished_ops(&self) -> Result<Vec<UnfinishedOp>> {
+        let found: Vec<(i64, i64, bool)> = {
+            let conn = self.conn.lock().unwrap();
+            let mut stmt = conn.prepare(
+                "SELECT batch_id, id, uncertain = 1 OR status = 'running' FROM ops
+                 WHERE status IN ('failed', 'pending', 'running') ORDER BY id DESC",
+            )?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        let mut batches: HashMap<i64, Batch> = HashMap::new();
+        let mut ops = Vec::new();
+        for (batch_id, op_id, uncertain) in found {
+            let batch = match batches.entry(batch_id) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => e.insert(self.batch(batch_id)?),
+            };
+            if let Some(op) = batch.ops.iter().find(|o| o.id == op_id) {
+                ops.push(UnfinishedOp {
+                    batch_id,
+                    redmine_url: batch.redmine_url.clone(),
+                    uncertain,
+                    op: op.clone(),
+                });
+            }
+        }
+        Ok(ops)
+    }
+
+    /// The op and its batch, if it exists.
+    pub(crate) fn op(&self, op_id: i64) -> Result<Option<(Batch, Op)>> {
+        let batch_id: Option<i64> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT batch_id FROM ops WHERE id = ?1",
+                params![op_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(batch_id) = batch_id else {
+            return Ok(None);
+        };
+        let batch = self.batch(batch_id)?;
+        let op = batch.ops.iter().find(|o| o.id == op_id).cloned();
+        Ok(op.map(|op| (batch, op)))
+    }
+
+    /// Time entries this app has put on Redmine.
+    pub(crate) fn written_entries(&self) -> Result<HashSet<u32>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT result_id FROM ops WHERE status = 'done' AND result_id IS NOT NULL
+             AND json_extract(payload, '$.op') = 'create_time_entry'",
+        )?;
+        Ok(stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     /// Sets the custom fields of a batch's failed sub-tasks (by

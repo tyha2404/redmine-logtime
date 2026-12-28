@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use logtime_engine::fields::{self, FieldRequest, SubtaskFields};
 use logtime_engine::model::{Batch, Op, OpStatus, WritePlan};
 use logtime_engine::plan::{self, ApiCall};
-use logtime_engine::{Store, exec};
+use logtime_engine::{Store, exec, replace};
 use redmine_client::{CustomField, Issue, RedmineClient, TimeEntry, Tracker};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -196,11 +196,15 @@ pub async fn write_plan(
         let current = client.issues_by_ids(&ids).await.map_err(err)?;
         plan::refresh_renames(&mut plan, &current).map_err(err)?;
     }
+    let replaced = replace::find_replaced(&state.store, &client, &plan, &settings.redmine_url)
+        .await
+        .map_err(err)?;
     let ops = plan::build_ops(&plan).map_err(err)?;
     let batch_id = state
         .store
         .create_batch(&label, &settings.redmine_url, &ops)
         .map_err(err)?;
+    replace::retire(&state.store, &replaced).map_err(err)?;
     run(
         &app,
         &state.store,

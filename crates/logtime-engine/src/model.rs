@@ -74,6 +74,10 @@ pub struct WritePlan {
     pub items: Vec<PlanItem>,
     #[serde(default)]
     pub renames: Vec<IssueRename>,
+    /// Earlier ops that did not get through and that these items write again,
+    /// maybe changed by the user since (see `replace`).
+    #[serde(default)]
+    pub replaces: Vec<i64>,
 }
 
 impl WritePlan {
@@ -104,6 +108,8 @@ pub enum OpStatus {
     Done,
     Failed,
     Undone,
+    /// Never got through; a later batch wrote it instead, so it is not retried.
+    Replaced,
 }
 
 impl OpStatus {
@@ -114,6 +120,7 @@ impl OpStatus {
             OpStatus::Done => "done",
             OpStatus::Failed => "failed",
             OpStatus::Undone => "undone",
+            OpStatus::Replaced => "replaced",
         }
     }
 
@@ -123,6 +130,7 @@ impl OpStatus {
             "done" => OpStatus::Done,
             "failed" => OpStatus::Failed,
             "undone" => OpStatus::Undone,
+            "replaced" => OpStatus::Replaced,
             _ => OpStatus::Pending,
         }
     }

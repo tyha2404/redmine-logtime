@@ -1,13 +1,9 @@
 import { useEffect, useState } from "react";
-import { api, errorText, type ApiCall, type Batch, type Op, type WritePlan } from "./api";
+import { api, errorText, type ApiCall, type Batch, type WritePlan } from "./api";
 import { batchWhat, describeOp, fmtDayLong, fmtDayShort, fmtHours, isMainOp, targetLabel } from "./fmt";
 import { refusedSubtasks, SubtaskFieldInputs, SubtaskFieldsNote, showValue, useSubtaskFields } from "./SubtaskFields";
 import { useModal } from "./useModal";
-
-type Phase =
-  | { kind: "confirm" }
-  | { kind: "running"; what: "write" | "retry"; ops: Op[] }
-  | { kind: "done"; batch: Batch };
+import { afterRejected, type Phase } from "./writePhase";
 
 /** "3 logtime, 26/10–28/10" or "Đổi tên #77": the batch name in the history. */
 export function batchLabel(plan: WritePlan): string {
@@ -84,10 +80,10 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
     ) : null,
   ].filter(Boolean);
 
-  /** Runs a write, retry or undo, showing each op as Redmine answers. */
-  const run = async (what: "write" | "retry", start: Op[], call: () => Promise<Batch>) => {
+  /** Runs a write or retry, showing each op as Redmine answers. */
+  const run = async (start: Phase & { kind: "running" }, call: () => Promise<Batch>) => {
     setError(null);
-    setPhase({ kind: "running", what, ops: start });
+    setPhase(start);
     const unlisten = await api.onProgress((e) =>
       setPhase((p) => {
         if (p.kind !== "running") return p;
@@ -101,13 +97,13 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
       setPhase({ kind: "done", batch });
     } catch (e) {
       setError(errorText(e));
-      setPhase((p) => (p.kind === "running" && what === "write" ? { kind: "confirm" } : p));
+      setPhase(afterRejected);
     } finally {
       unlisten();
     }
   };
 
-  const write = () => run("write", [], () => api.writePlan(fullPlan, batchLabel(plan)));
+  const write = () => run({ kind: "running", what: "write", ops: [] }, () => api.writePlan(fullPlan, batchLabel(plan)));
 
   const showPreview = async () => {
     if (preview) return setPreview(null);
@@ -264,7 +260,7 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
                 {ops.map((op) => (
                   <li key={op.id} className={`op is-${op.status}`}>
                     <span className="op-mark" aria-hidden>
-                      {{ done: "✓", failed: "✕", undone: "↺", pending: "…", running: "…" }[op.status]}
+                      {{ done: "✓", failed: "✕", undone: "↺", replaced: "↷", pending: "…", running: "…" }[op.status]}
                     </span>
                     <span>
                       {describeOp(op, ops)}
@@ -280,7 +276,7 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
           </div>
           {error && (
             <p className="notice error" role="alert">
-              {error}
+              Chưa ghi lại được: {error}
             </p>
           )}
 
@@ -306,7 +302,11 @@ export default function WriteDialog({ plan, redmineUrl, onClose, onOpenHistory }
                 <button
                   className="btn"
                   disabled={fields.loading || fields.missing}
-                  onClick={() => run("retry", phase.batch.ops, () => api.retryBatch(phase.batch.id, fields.values))}
+                  onClick={() =>
+                    run({ kind: "running", what: "retry", ops: phase.batch.ops, batch: phase.batch }, () =>
+                      api.retryBatch(phase.batch.id, fields.values),
+                    )
+                  }
                 >
                   Thử lại phần lỗi
                 </button>
