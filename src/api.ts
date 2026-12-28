@@ -356,6 +356,14 @@ export interface DayCapacity {
   existing_hours: number;
   leave_hours: number;
   capacity: number;
+  /** Hours left out of the plan, for work or leave a quick match did not recognise. */
+  reserved?: number;
+}
+
+/** A report line a quick match does not write. */
+export interface Unmatched {
+  date: string;
+  text: string;
 }
 
 export interface ReportView {
@@ -368,6 +376,10 @@ export interface ReportView {
       kind?: "annual" | "sick" | "unpaid" | null;
     }[];
     questions: string[];
+    /** Work a quick match did not recognise, by day. */
+    unmatched?: Unmatched[];
+    /** Leave a quick match read but does not write. */
+    unwritten_leave?: Unmatched[];
     tasks: ReportTask[];
   };
   tasks: TaskView[];

@@ -68,6 +68,7 @@ npm run build
 
 - `make test`: `cargo test --workspace` và `npx tsc --noEmit`.
 - `npm run build`: kiểm tra TypeScript và build frontend vào `dist/`.
+- `node --test tests/e2e/*.test.mjs`: test e2e trên giao diện mock, cần Google Chrome đã cài trên máy.
 - `cargo test -p logtime-engine`: chạy riêng một crate khi phát triển.
 
 Rust dùng `#[test]`, `#[tokio::test]` và Wiremock; test nằm trong các module `mod tests`. Chưa có test runner frontend hoặc mức coverage bắt buộc. Với thay đổi giao diện, kiểm tra bằng `make mock`; với kết nối desktop, kiểm tra bằng `make dev`.

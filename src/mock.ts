@@ -16,7 +16,9 @@ import type {
   Profile,
   ReportView,
   Settings,
+  TaskView,
   TimeEntry,
+  Unmatched,
   WritePlan,
 } from "./api";
 
@@ -523,7 +525,12 @@ function withGap(view: ReportView): ReportView {
   return {
     ...view,
     tasks,
-    analysis: { ...view.analysis, leave: [], tasks: tasks.map((t) => t.task) },
+    analysis: {
+      ...view.analysis,
+      leave: [],
+      unmatched: view.analysis.unmatched?.filter((u) => u.date !== gap),
+      tasks: tasks.map((t) => t.task),
+    },
     days: view.days.map((d) => (d.date === gap ? { ...d, leave_hours: 0, capacity: HPD } : d)),
     missing: [gap],
   };
@@ -535,7 +542,7 @@ function withRecurring(view: ReportView): ReportView {
   for (const d of view.days) {
     if (!d.workday) continue;
     const weekday = ((new RealDate(`${d.date}T00:00:00`).getDay() + 6) % 7) + 1;
-    let left = d.capacity;
+    let left = d.capacity - (d.reserved ?? 0);
     for (const r of settings.recurring) {
       if (r.paused || (r.weekdays.length && !r.weekdays.includes(weekday)) || r.hours > left) continue;
       if (ENTRIES.some((e) => e.spent_on === d.date && e.issue?.id === r.issue_id)) continue;
@@ -550,7 +557,7 @@ function withRecurring(view: ReportView): ReportView {
 function planReport(view: ReportView, excluded: string[]): DayPlan[] {
   return view.days.map((day) => {
     const fixed = (view.recurring ?? []).filter((r) => r.date === day.date).reduce((s, r) => s + r.hours, 0);
-    const d = { ...day, capacity: Math.max(day.capacity - fixed, 0) };
+    const d = { ...day, capacity: Math.max(day.capacity - (day.reserved ?? 0) - fixed, 0) };
     const demands = view.analysis.tasks
       .filter((t) => !excluded.includes(t.key))
       .flatMap((t) => t.days.filter((x) => x.date === d.date).map((x) => ({ task: t.key, w: x.weight })));
@@ -683,6 +690,105 @@ let memory: LearnedTask[] =
         },
       ];
 
+/** A remembered task as the quick match shows it. */
+function rememberedView(m: LearnedTask, days: string[]): TaskView {
+  const parent = ISSUES.find((i) => i.id === m.parent_id);
+  const sub = ISSUES.find((i) => i.id === m.subtask_id);
+  return {
+    task: {
+      ...task(m.text, m.text, m.parent_id, 1, "Lần trước bạn đã chọn task này.", m.subtask_id, days),
+      subtask_subject: m.subtask_subject,
+    },
+    parent: parent ? brief(parent.id, parent.subject, parent.tracker.name) : null,
+    existing_subtask: sub ? brief(sub.id, sub.subject, sub.tracker.name, m.parent_id) : null,
+    problems: [],
+    duplicates: [],
+  };
+}
+
+/** The report's lines against the mock memory, like memory::quick_analysis and build_view (simplified). */
+function quickMatch(text: string, day: string | null): ReportView {
+  const key = (t: string) =>
+    t
+      .replace(/^[-+*•]\s*/, "")
+      .replace(/\([^)]*\)/g, "")
+      .trim()
+      .toLowerCase();
+  const found = new Map<LearnedTask, string[]>();
+  const unmatched: Unmatched[] = [];
+  const leave: Unmatched[] = [];
+  const asked: string[] = [];
+  let current = day;
+  for (const raw of text.split("\n")) {
+    const header = raw.match(/(\d{1,2})\/(\d{1,2})[^:]*(?::\d{2}\])?:?\s*$/);
+    if (header) {
+      if (!day) current = `2026-${header[2].padStart(2, "0")}-${header[1].padStart(2, "0")}`;
+      continue;
+    }
+    const line = raw.trim();
+    if (!line || !current || current > TODAY) continue;
+    const m = memory.find((m) => key(m.text) === key(line));
+    if (m) found.set(m, [...new Set([...(found.get(m) ?? []), current])]);
+    else if (/nghỉ/i.test(line)) {
+      const told = line.replace(/^[-+*•]\s*/, "");
+      const onLeave = ENTRIES.some(
+        (e) => e.spent_on === current && settings.leave_types.some((t) => t.project_id === e.project.id),
+      );
+      const elsewhere = /(^|\s)(mai|mốt|hôm qua|(tuần|tháng) (sau|tới))(\s|$)/i.test(told);
+      if (!elsewhere && onLeave) continue;
+      asked.push(`Khớp nhanh không ghi nghỉ phép: “${told}”. Dùng Xin nghỉ trên Lịch tháng.`);
+      if (!elsewhere) leave.push({ date: current, text: told });
+    } else if (/^[-+*•]/.test(line) && !unmatched.some((u) => u.date === current && key(u.text) === key(line)))
+      unmatched.push({ date: current, text: line.replace(/^[-+*•]\s*/, "") });
+  }
+  if (found.size === 0) throw "Không khớp được việc nào với các việc đã nhớ. Dùng Phân tích bằng AI.";
+
+  const tasks = [...found].map(([m, days]) => rememberedView(m, days));
+  const reported = [...[...found.values()].flat(), ...[...unmatched, ...leave].map((u) => u.date)].sort();
+  const dates: string[] = [];
+  for (let n = Number(reported[0].slice(8)); n <= Number(reported[reported.length - 1].slice(8)); n++)
+    dates.push(iso(n));
+  const view = withRecurring(
+    withGap({
+      analysis: {
+        period_from: dates[0],
+        period_to: dates[dates.length - 1],
+        leave: [],
+        questions: asked.concat(
+          unmatched.length
+            ? [
+                `Chưa nhận ra ${unmatched.length} dòng (chưa ghi lần nào): ${unmatched.map((u) => `“${u.text}”`).join(", ")}. Dùng Phân tích bằng AI cho các việc mới.`,
+              ]
+            : [],
+        ),
+        unmatched,
+        unwritten_leave: leave,
+        tasks: tasks.map((t) => t.task),
+      },
+      tasks,
+      days: dates.map((date) => {
+        const existing = ENTRIES.filter((e) => e.spent_on === date).reduce((s, e) => s + e.hours, 0);
+        const workday = isWorkday(date) && !settings.holidays.includes(date);
+        const capacity = workday ? Math.max(HPD - existing, 0) : 0;
+        const reserved = leave.some((l) => l.date === date) ? Math.min(HPD / 2, capacity) : 0;
+        return { date, workday, existing_hours: existing, leave_hours: 0, capacity, reserved };
+      }),
+      skipped_future: [],
+      day,
+    }),
+  );
+  // Like report::reserve_unmatched, after report::reserve_leave.
+  for (const d of view.days) {
+    const unknown = (view.analysis.unmatched ?? []).filter((u) => u.date === d.date).length;
+    const known = view.tasks.filter((t) => t.task.days.some((x) => x.date === d.date)).length;
+    const fixed = (view.recurring ?? []).filter((r) => r.date === d.date).reduce((s, r) => s + r.hours, 0);
+    const off = d.reserved ?? 0;
+    const free = Math.max(d.capacity - off - fixed, 0);
+    d.reserved = off + (unknown ? Math.min(Math.ceil(((free * unknown) / (known + unknown)) * 2) / 2, free) : 0);
+  }
+  return view;
+}
+
 const CHAT_MESSAGES = [
   {
     name: "spaces/TEAM/messages/1",
@@ -784,36 +890,11 @@ export async function mockInvoke(cmd: string, args: Record<string, unknown> = {}
     case "quick_report": {
       if (memory.length === 0)
         throw "Chưa có việc nào được ghi nhớ. Phân tích bằng AI và ghi lần đầu, app sẽ nhớ cho các lần sau.";
-      const known = (t: string) => memory.some((m) => m.text.toLowerCase() === t.toLowerCase());
-      const v = structuredClone(WEEK_VIEW);
-      v.tasks = v.tasks
-        .filter((t) => known(t.task.text))
-        .map((t) => ({
-          ...t,
-          problems: [],
-          task: { ...t.task, parent_confidence: 1, parent_reason: "Lần trước bạn đã chọn task này." },
-        }));
-      v.analysis.tasks = v.tasks.map((t) => t.task);
-      v.analysis.leave = [];
-      v.days = v.days.map((d) => ({ ...d, leave_hours: 0, capacity: Math.max(HPD - d.existing_hours, 0) }));
-      const unknown = WEEK_VIEW.tasks.filter((t) => !known(t.task.text)).map((t) => `“${t.task.text}”`);
-      v.analysis.questions = [
-        ...(unknown.length
-          ? [
-              `Chưa nhận ra ${unknown.length} dòng (chưa ghi lần nào): ${unknown.join(", ")}. Dùng Phân tích bằng AI cho các việc mới.`,
-            ]
-          : []),
-        "Khớp nhanh không ghi nghỉ phép: “T4 28/10 nghỉ buổi sáng”. Dùng Xin nghỉ trên Lịch tháng.",
-      ];
-      if (args.day) {
-        // A calendar day's report: every matched line is that day's work.
-        const day = args.day as string;
-        v.tasks = v.tasks.map((t) => ({ ...t, task: { ...t.task, days: [{ date: day, weight: 1 }] } }));
-        v.analysis = { ...v.analysis, period_from: day, period_to: day, tasks: v.tasks.map((t) => t.task) };
-        v.days = [{ date: day, workday: true, existing_hours: 0, leave_hours: 0, capacity: HPD }];
-        v.day = day;
-      }
-      return delay(withRecurring(withGap(v)), 300);
+      const slot = String(args.day ?? "");
+      const text = String(args.text);
+      const view = quickMatch(text, (args.day as string | null) ?? null);
+      lastReports.set(slot, { text, view });
+      return delay(view, 300);
     }
     case "remember_tasks": {
       for (const t of args.tasks as LearnedTask[]) {

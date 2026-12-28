@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::report::{DaySource, DayWeight, ReportAnalysis, ReportTask, tidy_report};
+use crate::report::{DaySource, DayWeight, ReportAnalysis, ReportTask, Unmatched, tidy_report};
 
 /// Most entries kept; the least recently used go first.
 const LIMIT: usize = 500;
@@ -187,6 +187,36 @@ fn looks_like_work(line: &str) -> bool {
     !(numbered_header || t.ends_with(':') || chat)
 }
 
+fn is_leave(line: &str) -> bool {
+    line.to_lowercase().contains("nghỉ")
+}
+
+/// "Chiều mai em xin nghỉ": told in a report, but not about its day.
+fn about_another_day(line: &str) -> bool {
+    let words: String = line
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    let padded = format!(" {words} ");
+    [
+        " mai ",
+        " mốt ",
+        " hôm qua ",
+        " tuần sau ",
+        " tuần tới ",
+        " tháng sau ",
+        " tháng tới ",
+    ]
+    .iter()
+    .any(|w| padded.contains(w))
+}
+
+/// Points out a leave line, which a quick match never writes.
+pub fn leave_question(line: &str) -> String {
+    format!("Khớp nhanh không ghi nghỉ phép: “{line}”. Dùng Xin nghỉ trên Lịch tháng.")
+}
+
 /// Day/month(/year) dates in a line, e.g. "27/10/2026" or "27/10".
 fn dates_in(line: &str, year: i32) -> Vec<NaiveDate> {
     line.split(|c: char| !(c.is_ascii_digit() || c == '/'))
@@ -234,10 +264,14 @@ pub fn quick_analysis(
     // Remembered entry index → dates it was done on.
     let mut found: BTreeMap<usize, Vec<NaiveDate>> = BTreeMap::new();
     let mut unknown: Vec<String> = Vec::new();
+    let mut unmatched: Vec<Unmatched> = Vec::new();
+    // With the day it is about, when that is the day of the report.
+    let mut leave_lines: Vec<(Option<NaiveDate>, &str)> = Vec::new();
     let mut questions: Vec<String> = Vec::new();
     let mut reported: Vec<NaiveDate> = Vec::new();
 
-    for raw in tidy_report(text).lines() {
+    let tidy = tidy_report(text);
+    for raw in tidy.lines() {
         let line = raw.trim();
         if line.is_empty() {
             continue;
@@ -264,6 +298,14 @@ pub fn quick_analysis(
             continue;
         }
         if let [date] = dates.as_slice() {
+            // "Xin nghỉ 30/10" tells of that day; it does not start its report.
+            let header = line.contains(':') || line.to_lowercase().contains("báo cáo");
+            if is_leave(line) && !header {
+                if !in_plan {
+                    leave_lines.push((Some(*date).filter(|d| Some(*d) == current), line));
+                }
+                continue;
+            }
             in_plan = false;
             if day.is_none() {
                 current = Some(*date);
@@ -294,19 +336,40 @@ pub fn quick_analysis(
             },
             None => {
                 let words = key(rest).split_whitespace().count();
-                if rest.to_lowercase().contains("nghỉ") {
-                    questions.push(format!(
-                        "Khớp nhanh không ghi nghỉ phép: “{}”. Dùng Xin nghỉ trên Lịch tháng.",
-                        rest.trim()
-                    ));
+                if is_leave(rest) {
+                    let dated_elsewhere = dates.iter().any(|d| Some(*d) != current);
+                    let own_day = !dated_elsewhere && !about_another_day(rest);
+                    leave_lines.push((current.filter(|_| own_day), rest));
                 } else if words >= 2 && looks_like_work(rest) {
                     unknown.push(rest.trim().to_string());
                     reported.extend(current);
+                    if let Some(date) = current.filter(|d| *d <= today || day.is_some())
+                        && !unmatched
+                            .iter()
+                            .any(|u| u.date == date && key(&u.text) == key(rest))
+                    {
+                        unmatched.push(Unmatched {
+                            date,
+                            text: strip_marker(rest).trim().to_string(),
+                        });
+                    }
                 }
             }
         }
     }
 
+    let mut unwritten_leave: Vec<Unmatched> = Vec::new();
+    for (date, line) in leave_lines {
+        let text = strip_marker(line.trim()).trim().to_string();
+        let question = leave_question(&text);
+        if !questions.contains(&question) {
+            questions.push(question);
+        }
+        if let Some(date) = date.filter(|d| *d <= today || day.is_some()) {
+            reported.push(date);
+            unwritten_leave.push(Unmatched { date, text });
+        }
+    }
     if !unknown.is_empty() {
         let shown: Vec<String> = unknown.iter().take(5).map(|l| format!("“{l}”")).collect();
         let more = unknown.len().saturating_sub(5);
@@ -350,8 +413,7 @@ pub fn quick_analysis(
             }
         })
         .collect();
-    let all = tasks.iter().flat_map(|t| t.days.iter().map(|d| d.date));
-    let (Some(from), Some(to)) = (all.clone().min(), all.max()) else {
+    if tasks.is_empty() {
         return Err(format!(
             "Không khớp được việc nào với {} việc đã nhớ. Dùng Phân tích bằng AI.{}",
             memory.len(),
@@ -360,13 +422,20 @@ pub fn quick_analysis(
                 .map(|q| format!(" {q}"))
                 .unwrap_or_default()
         ));
+    }
+    // Days with only unknown work or leave are shown too, with their time left free.
+    let dates = || {
+        let done = tasks.iter().flat_map(|t| t.days.iter().map(|d| d.date));
+        done.chain(unmatched.iter().chain(&unwritten_leave).map(|u| u.date))
     };
     Ok(ReportAnalysis {
-        period_from: from,
-        period_to: to,
+        period_from: dates().min().unwrap_or(today),
+        period_to: dates().max().unwrap_or(today),
         leave: Vec::new(),
         questions,
         reported,
+        unmatched,
+        unwritten_leave,
         tasks,
     })
 }
@@ -450,6 +519,8 @@ mod tests {
             leave: vec![],
             questions: vec![],
             reported: vec![],
+            unmatched: vec![],
+            unwritten_leave: vec![],
             tasks: vec![task("Review module sự kiện (xong)"), task("Việc mới")],
         };
         assert_eq!(m.apply(&mut a), 1);
@@ -500,6 +571,106 @@ Thứ 5 29/10:
         assert!(q.contains("kế hoạch"), "{q}");
         // Headers and greetings are not reported as unknown work.
         assert!(!q.contains("Dự án ABC") && !q.contains("Dạ em"), "{q}");
+    }
+
+    #[test]
+    fn quick_match_with_nothing_known_points_to_the_ai() {
+        let e = quick_analysis(&memory(), "- Viết tài liệu API", d(29), Some(d(29))).unwrap_err();
+        assert!(e.contains("Dùng Phân tích bằng AI"), "{e}");
+    }
+
+    fn lines(on: &[Unmatched]) -> Vec<(NaiveDate, &str)> {
+        on.iter().map(|u| (u.date, u.text.as_str())).collect()
+    }
+
+    #[test]
+    fn unknown_lines_are_kept_by_day_once() {
+        let text = "Thứ 3 27/10:
+- Sửa feedback công nợ
+- Viết tài liệu API
+- viết tài liệu API.
+Thứ 4 28/10:
+- Sửa feedback công nợ
+- Viết tài liệu API
+Thứ 6 30/10:
+- Dựng môi trường staging";
+        let a = quick_analysis(&memory(), text, d(29), None).unwrap();
+        assert_eq!(
+            lines(&a.unmatched),
+            vec![(d(27), "Viết tài liệu API"), (d(28), "Viết tài liệu API")]
+        );
+    }
+
+    #[test]
+    fn leave_line_marks_its_own_day() {
+        let text = "Thứ 2 26/10: nghỉ phép
+Thứ 3 27/10:
+- Sửa feedback công nợ
+- Nghỉ buổi chiều
+- Mai em xin nghỉ ạ
+Thứ 4 28/10:
+- Sửa feedback công nợ
+- Tuần sau em nghỉ 2 ngày
+- Xin nghỉ 30/10
+- Review Module Sự kiện
+Thứ 6 30/10:
+- nghỉ phép";
+        let a = quick_analysis(&memory(), text, d(29), None).unwrap();
+        assert_eq!(
+            lines(&a.unwritten_leave),
+            vec![(d(26), "nghỉ phép"), (d(27), "Nghỉ buổi chiều")]
+        );
+        // A day off is not a day without a report, and is in the period.
+        assert_eq!(a.reported, vec![d(26), d(27), d(28)]);
+        assert_eq!((a.period_from, a.period_to), (d(26), d(28)));
+        // Every leave line is pointed out, and none ends the day it is in.
+        let asked = |t: &str| a.questions.iter().any(|q| q.contains(t));
+        assert!(asked("Mai em") && asked("Tuần sau") && asked("Xin nghỉ 30/10"));
+        let review = a.tasks.iter().find(|t| t.text.contains("Review")).unwrap();
+        assert_eq!(review.days[0].date, d(28));
+
+        // The day of a calendar report is fixed; a dated line may be about another.
+        let text = "- Sửa feedback công nợ\n- 30/10: nghỉ\n- 28/10: nghỉ sáng";
+        let a = quick_analysis(&memory(), text, d(29), Some(d(28))).unwrap();
+        assert_eq!(lines(&a.unwritten_leave), vec![(d(28), "nghỉ sáng")]);
+    }
+
+    #[test]
+    fn what_is_left_out_today_counts_too() {
+        let text = "Thứ 5 29/10:
+- Sửa feedback công nợ
+- Viết tài liệu API
+- nghỉ buổi chiều
+- Em xin nghỉ 29/10";
+        let a = quick_analysis(&memory(), text, d(29), None).unwrap();
+        assert_eq!(lines(&a.unmatched), vec![(d(29), "Viết tài liệu API")]);
+        assert_eq!(
+            lines(&a.unwritten_leave),
+            vec![(d(29), "nghỉ buổi chiều"), (d(29), "Em xin nghỉ 29/10")]
+        );
+    }
+
+    #[test]
+    fn unknown_line_without_a_date_is_only_a_question() {
+        let text = "- Viết tài liệu API
+Thứ 3 27/10:
+- Sửa feedback công nợ";
+        let a = quick_analysis(&memory(), text, d(29), None).unwrap();
+        assert!(a.unmatched.is_empty());
+        assert!(a.questions.join(" ").contains("Viết tài liệu API"));
+    }
+
+    #[test]
+    fn day_with_unknown_lines_only_is_in_the_period() {
+        let text = "Thứ 2 26/10:
+- Viết tài liệu API
+Thứ 3 27/10:
+- Sửa feedback công nợ
+Thứ 4 28/10:
+- Dựng môi trường staging";
+        let a = quick_analysis(&memory(), text, d(29), None).unwrap();
+        assert_eq!((a.period_from, a.period_to), (d(26), d(28)));
+        assert_eq!(a.reported, vec![d(26), d(27), d(28)]);
     }
 
     #[test]

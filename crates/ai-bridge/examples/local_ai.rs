@@ -101,6 +101,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 existing_hours: 0.0,
                 leave_hours: leave,
                 capacity: 8.0 - leave,
+                reserved: 0.0,
             }
         })
         .collect();

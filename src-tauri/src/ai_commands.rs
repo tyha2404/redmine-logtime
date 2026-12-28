@@ -13,7 +13,7 @@ use ai_bridge::{AgentRunner, AiAgent, Progress, RedmineMcp};
 use chrono::{Local, NaiveDate, Utc};
 use logtime_core::Settings;
 use logtime_core::recurring::{self, FixedEntry};
-use redmine_client::Issue;
+use redmine_client::{Issue, TimeEntry};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -295,6 +295,18 @@ async fn work_activities(
         .collect()
 }
 
+/// Keeps what an agent's analysis may say about which days had work.
+fn settle_dates(analysis: &mut ReportAnalysis, today: NaiveDate, day: Option<NaiveDate>) {
+    if let Some(d) = day {
+        analysis.pin_to_day(d);
+    } else {
+        analysis.keep_reported_days(today);
+    }
+    // Only a quick match leaves work out; an agent plans the whole day.
+    analysis.unmatched.clear();
+    analysis.unwritten_leave.clear();
+}
+
 /// Report text → tasks with verified parent issues and each day's free hours.
 /// With `day`, the text is that one calendar day's report. Work already
 /// logged for a day is dropped from the plan as a duplicate.
@@ -351,11 +363,7 @@ pub async fn analyze_report(
         &mut emitter(&app),
     )
     .await?;
-    if let Some(d) = day {
-        analysis.pin_to_day(d);
-    } else {
-        analysis.keep_reported_days(today);
-    }
+    settle_dates(&mut analysis, today, day);
     // An id outside the offered list is a guess: drop it (the default applies).
     for t in &mut analysis.tasks {
         if t.activity_id
@@ -504,6 +512,7 @@ async fn build_view(
         })
         .collect();
     let mut duplicates = report::remove_duplicates(&mut analysis, &known);
+    drop_written_leave(&mut analysis, &existing, settings);
 
     let mut tasks = Vec::new();
     for task in &analysis.tasks {
@@ -547,15 +556,21 @@ async fn build_view(
             } else {
                 0.0
             },
+            reserved: 0.0,
         });
     }
 
-    let free: Vec<_> = days.iter().map(|d| (d.date, d.capacity)).collect();
+    report::reserve_leave(&analysis, &mut days, settings.hours_per_day);
+    let free: Vec<_> = days
+        .iter()
+        .map(|d| (d.date, d.capacity - d.reserved))
+        .collect();
     let logged: Vec<_> = existing
         .iter()
         .filter_map(|e| e.issue.as_ref().map(|i| (e.spent_on, i.id)))
         .collect();
     let recurring = recurring::due(settings, &free, &logged);
+    report::reserve_unmatched(&analysis, &mut days, &recurring);
     let missing = if day.is_some() {
         Vec::new()
     } else {
@@ -571,6 +586,29 @@ async fn build_view(
         recurring,
         missing,
     })
+}
+
+/// Leave the report tells of that is on Redmine already needs no reminder.
+fn drop_written_leave(analysis: &mut ReportAnalysis, existing: &[TimeEntry], settings: &Settings) {
+    let written = |date: NaiveDate| {
+        existing.iter().any(|e| {
+            e.spent_on == date
+                && settings
+                    .leave_types
+                    .iter()
+                    .any(|t| t.project_id == e.project.id)
+        })
+    };
+    let (done, left) = std::mem::take(&mut analysis.unwritten_leave)
+        .into_iter()
+        .partition::<Vec<_>, _>(|l| written(l.date));
+    analysis.unwritten_leave = left;
+    for l in done {
+        if !analysis.unwritten_leave.iter().any(|x| x.text == l.text) {
+            let question = memory::leave_question(&l.text);
+            analysis.questions.retain(|q| *q != question);
+        }
+    }
 }
 
 /// Checks the ids the model proposed actually exist and fit together.
@@ -629,12 +667,187 @@ pub fn plan_report(view: ReportView, excluded: Vec<String>) -> Vec<DayPlan> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_auth_error;
+    use logtime_core::{LeaveType, RecurringTask};
+    use logtime_engine::Store;
+    use redmine_client::{ClientOptions, RedmineClient};
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+
+    #[test]
+    fn last_report_from_an_older_version_opens() {
+        let store = Store::open_in_memory().unwrap();
+        let old = json!({
+            "text": "- Sửa feedback",
+            "view": {
+                "analysis": {"period_from": "2026-10-28", "period_to": "2026-10-28", "tasks": []},
+                "tasks": [],
+                "days": [{
+                    "date": "2026-10-28", "workday": true,
+                    "existing_hours": 0.0, "leave_hours": 0.0, "capacity": 8.0
+                }],
+                "skipped_future": []
+            }
+        });
+        store.set_json(REPORT_KEY, &old).unwrap();
+
+        let last: LastReport = store.get_json(REPORT_KEY).unwrap().unwrap();
+        let view = last.view.unwrap();
+        assert_eq!(last.text, "- Sửa feedback");
+        assert_eq!(view.days[0].capacity, 8.0);
+    }
 
     #[test]
     fn recognises_auth_failures() {
         assert!(is_auth_error("Invalid API key · Fix external API key"));
         assert!(is_auth_error("OAuth token has expired"));
         assert!(!is_auth_error("Không đọc được task cha #12"));
+    }
+
+    fn d(day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 10, day).unwrap()
+    }
+
+    /// Redmine with one remembered task (#1) and `entries` already logged.
+    async fn redmine(entries: Value) -> (MockServer, RedmineClient) {
+        let server = MockServer::start().await;
+        let total = entries.as_array().unwrap().len();
+        Mock::given(path("/time_entries.json"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "time_entries": entries, "total_count": total, "offset": 0, "limit": 100
+            })))
+            .mount(&server)
+            .await;
+        let client = RedmineClient::new(&server.uri(), "key", ClientOptions::default()).unwrap();
+        (server, client)
+    }
+
+    fn memory() -> Memory {
+        let mut m = Memory::default();
+        m.learn(Remembered {
+            text: "Sửa feedback công nợ".into(),
+            parent_id: 1,
+            parent_subject: "Quản lý công nợ".into(),
+            subtask_id: None,
+            subtask_subject: "Sửa feedback công nợ".into(),
+            project_hint: String::new(),
+            comment: String::new(),
+            uses: 0,
+            last_used: d(20),
+        });
+        m
+    }
+
+    /// What `quick_report` shows for one day's report, and its hours.
+    async fn quick_view(
+        client: &RedmineClient,
+        settings: &Settings,
+        text: &str,
+    ) -> (ReportView, f64) {
+        let analysis = memory::quick_analysis(&memory(), text, d(29), Some(d(28))).unwrap();
+        let view = build_view(client, settings, analysis, d(29), Some(d(28)))
+            .await
+            .unwrap();
+        let plan = plan_report(view.clone(), vec![]);
+        let hours = plan[0].allocations.iter().map(|a| a.hours).sum();
+        (view, hours)
+    }
+
+    #[tokio::test]
+    async fn quick_view_reserves_unknown_work() {
+        let (_server, client) = redmine(json!([])).await;
+        let text = "- Sửa feedback công nợ\n- Viết tài liệu API";
+        let (view, hours) = quick_view(&client, &Settings::default(), text).await;
+        assert_eq!((view.days[0].reserved, hours), (4.0, 4.0));
+    }
+
+    #[test]
+    fn an_ai_analysis_reserves_nothing() {
+        for day in [None, Some(d(28))] {
+            let line = json!([{"date": "2026-10-28", "text": "Việc AI tự thêm"}]);
+            let mut a: ReportAnalysis = serde_json::from_value(json!({
+                "period_from": "2026-10-28", "period_to": "2026-10-28", "tasks": [],
+                "unmatched": line, "unwritten_leave": line
+            }))
+            .unwrap();
+            settle_dates(&mut a, d(29), day);
+            assert!(a.unmatched.is_empty() && a.unwritten_leave.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn leave_on_redmine_is_not_reserved_twice() {
+        let settings = Settings {
+            leave_types: vec![LeaveType {
+                project_id: 108,
+                ..LeaveType::default()
+            }],
+            ..Settings::default()
+        };
+        let text = "- Sửa feedback công nợ\n- nghỉ buổi sáng";
+
+        let (_server, client) = redmine(json!([])).await;
+        let (view, hours) = quick_view(&client, &settings, text).await;
+        assert_eq!((view.days[0].reserved, hours), (4.0, 4.0));
+        assert_eq!(view.analysis.questions.len(), 1);
+
+        let named = json!({"id": 1, "name": "x"});
+        let (_server, client) = redmine(json!([{
+            "id": 1, "project": {"id": 108, "name": "Annual Leave"}, "issue": {"id": 5},
+            "user": named, "activity": named, "hours": 4.0, "comments": "", "spent_on": "2026-10-28"
+        }]))
+        .await;
+        let (view, hours) = quick_view(&client, &settings, text).await;
+        assert_eq!((view.days[0].reserved, hours), (0.0, 4.0));
+        assert!(view.analysis.unwritten_leave.is_empty() && view.analysis.questions.is_empty());
+    }
+
+    #[tokio::test]
+    async fn recurring_work_fits_in_what_the_leave_leaves() {
+        let task = |id: &str, hours: f64| RecurringTask {
+            id: id.into(),
+            issue_id: 9,
+            hours,
+            ..RecurringTask::default()
+        };
+        let settings = Settings {
+            recurring: vec![task("long", 5.0), task("daily", 1.0)],
+            ..Settings::default()
+        };
+        // Work logged that day is not leave, whatever the report says.
+        let named = json!({"id": 1, "name": "x"});
+        let (_server, client) = redmine(json!([{
+            "id": 1, "project": named, "issue": {"id": 5}, "user": named, "activity": named,
+            "hours": 1.0, "comments": "", "spent_on": "2026-10-28"
+        }]))
+        .await;
+        let text = "- Sửa feedback công nợ\n- nghỉ buổi sáng";
+        let (view, hours) = quick_view(&client, &settings, text).await;
+        let offered: Vec<_> = view.recurring.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(offered, vec!["daily"]);
+        // 8h − 1h logged − 4h leave − 1h recurring.
+        assert_eq!((view.days[0].reserved, hours), (4.0, 2.0));
+    }
+
+    #[test]
+    fn an_ai_analysis_keeps_to_the_reported_days() {
+        let analysis = || -> ReportAnalysis {
+            let task = |key: &str, date: &str, source: &str| {
+                json!({"key": key, "text": key, "parent_issue_id": 1, "existing_subtask_id": null,
+                    "days": [{"date": date, "weight": 1.0, "source": source}]})
+            };
+            serde_json::from_value(json!({
+                "period_from": "2026-10-26", "period_to": "2026-10-27",
+                "tasks": [task("a", "2026-10-26", "report"), task("b", "2026-10-27", "plan")]
+            }))
+            .unwrap()
+        };
+        let mut week = analysis();
+        settle_dates(&mut week, d(29), None);
+        assert_eq!(week.reported, vec![d(26)]);
+        let mut one = analysis();
+        settle_dates(&mut one, d(29), Some(d(28)));
+        assert_eq!((one.period_from, one.period_to), (d(28), d(28)));
     }
 }

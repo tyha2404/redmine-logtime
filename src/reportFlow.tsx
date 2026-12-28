@@ -24,6 +24,7 @@ import IssuePicker from "./IssuePicker";
 import { Icon } from "./icons";
 import { buildLeave, type ParentCache } from "./leave";
 import { recurringOnMissing } from "./missing";
+import { leftOutNotes } from "./unmatched";
 import QuotaRail from "./QuotaRail";
 import { recurringId, recurringItem, subjectOf } from "./recurring";
 import { useToast } from "./toast";
@@ -784,6 +785,7 @@ function DayGroup({
   if (total > hpd + EPS) warnings.push(`Vượt ${fmtHours(total - hpd)} so với ${fmtHours(hpd)}.`);
   else if (day.workday && total + EPS < hpd)
     warnings.push(`Còn thiếu ${fmtHours(hpd - total)} để đủ ${fmtHours(hpd)}.`);
+  if (f.view) warnings.push(...leftOutNotes(f.view.analysis, day.date));
   const dups = f.tasks
     .filter((t) => t.task.days.length > 0)
     .flatMap((t) => t.duplicates.filter((d) => d.date === day.date).map((d) => ({ t, d })));

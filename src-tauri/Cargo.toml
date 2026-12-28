@@ -27,3 +27,7 @@ tauri-plugin-updater = "2"
 log = "0.4"
 tokio = { workspace = true, features = ["time"] }
 keyring = { version = "3", features = ["apple-native", "sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+wiremock = "0.6"

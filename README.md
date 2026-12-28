@@ -44,7 +44,7 @@ Popup hiện từng mục đã ghi. Mục lỗi có nút **Thử lại phần l�
 
 ![Kết quả ghi](docs/images/write-done.png)
 
-**Khớp nhanh:** app nhớ task bạn đã chọn. Lần sau bấm **Khớp nhanh** để khớp các việc quen mà không cần AI; dòng chưa gặp được liệt kê để dùng AI.
+**Khớp nhanh:** app nhớ task bạn đã chọn. Lần sau bấm **Khớp nhanh** để khớp các việc quen mà không cần AI; dòng chưa gặp được liệt kê để dùng AI, và phần giờ của chúng được để trống.
 
 ![Khớp nhanh](docs/images/quick-match.png)
 

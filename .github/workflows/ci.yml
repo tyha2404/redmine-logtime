@@ -28,6 +28,8 @@ jobs:
         run: cargo fmt --all --check && npx prettier --check src
       - run: npx tsc --noEmit
       - run: node --test tests/*.test.mjs
+      - name: Test e2e trên giao diện mock (Chrome có sẵn trên máy chạy)
+        run: node --test tests/e2e/*.test.mjs
       - run: cargo test --workspace
       - name: Cú pháp script
         run: for f in scripts/*.sh scripts/ci/*.sh; do bash -n "$f"; done

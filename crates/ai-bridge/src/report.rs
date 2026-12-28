@@ -63,6 +63,13 @@ pub struct LeaveDay {
     pub kind: Option<String>,
 }
 
+/// A line of a day's report that "Khớp nhanh" does not write.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Unmatched {
+    pub date: NaiveDate,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ReportAnalysis {
     pub period_from: NaiveDate,
@@ -75,6 +82,12 @@ pub struct ReportAnalysis {
     /// or all of it is already logged. Filled by the app, not the model.
     #[serde(default)]
     pub reported: Vec<NaiveDate>,
+    /// Work a quick match did not recognise; its share of the day stays free.
+    #[serde(default)]
+    pub unmatched: Vec<Unmatched>,
+    /// Leave a quick match read on its own day but does not write.
+    #[serde(default)]
+    pub unwritten_leave: Vec<Unmatched>,
     pub tasks: Vec<ReportTask>,
 }
 
@@ -104,6 +117,10 @@ pub struct DayCapacity {
     pub existing_hours: f64,
     pub leave_hours: f64,
     pub capacity: f64,
+    /// Part of `capacity` that is not planned: it belongs to work or leave
+    /// the report names but the app did not recognise.
+    #[serde(default)]
+    pub reserved: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -125,29 +142,71 @@ pub fn missing_days(analysis: &ReportAnalysis, days: &[DayCapacity]) -> Vec<Naiv
         .collect()
 }
 
+/// Smallest piece of time the planner hands out.
+const STEP: f64 = 0.5;
+
+fn fixed_on(fixed: &[FixedEntry], date: NaiveDate) -> f64 {
+    fixed
+        .iter()
+        .filter(|f| f.date == date)
+        .map(|f| f.hours)
+        .sum()
+}
+
+/// Keeps half a day free where the report tells of leave that is not
+/// written. Goes before recurring work and `reserve_unmatched`.
+pub fn reserve_leave(analysis: &ReportAnalysis, days: &mut [DayCapacity], hours_per_day: f64) {
+    for day in days {
+        if analysis.unwritten_leave.iter().any(|l| l.date == day.date) {
+            day.reserved += (hours_per_day / 2.0).min(day.capacity - day.reserved);
+        }
+    }
+}
+
+/// Keeps free, on each day, the share of the work a quick match did not
+/// recognise: as much per line as each task it did.
+pub fn reserve_unmatched(
+    analysis: &ReportAnalysis,
+    days: &mut [DayCapacity],
+    fixed: &[FixedEntry],
+) {
+    for day in days {
+        let unknown = analysis
+            .unmatched
+            .iter()
+            .filter(|u| u.date == day.date)
+            .count() as f64;
+        if unknown == 0.0 {
+            continue;
+        }
+        let known = analysis
+            .tasks
+            .iter()
+            .filter(|t| t.days.iter().any(|x| x.date == day.date))
+            .count() as f64;
+        let free = (day.capacity - day.reserved - fixed_on(fixed, day.date)).max(0.0);
+        // Rounded up: an hour too few can be added, one too many cannot be deleted.
+        let share = (free * unknown / (known + unknown) / STEP).ceil() * STEP;
+        day.reserved += share.min(free);
+    }
+}
+
 /// Splits each day's free hours across the report tasks done that day,
-/// after the recurring work (`fixed`) planned for it.
+/// after the recurring work (`fixed`) planned for it and the part kept free.
 pub fn plan(
     analysis: &ReportAnalysis,
     days: &[DayCapacity],
     fixed: &[FixedEntry],
     excluded: &[String],
 ) -> Vec<DayPlan> {
-    let fixed_on = |date: NaiveDate| -> f64 {
-        fixed
-            .iter()
-            .filter(|f| f.date == date)
-            .map(|f| f.hours)
-            .sum()
-    };
-    let free = |d: &DayCapacity| (d.capacity - fixed_on(d.date)).max(0.0);
+    let free = |d: &DayCapacity| (d.capacity - d.reserved - fixed_on(fixed, d.date)).max(0.0);
     let capacity: BTreeMap<NaiveDate, f64> = days
         .iter()
         .filter(|d| d.workday)
         .map(|d| (d.date, free(d)))
         .collect();
     let demands = analysis.demands(excluded);
-    let allocations = planner::allocate(&capacity, &demands, 0.5);
+    let allocations = planner::allocate(&capacity, &demands, STEP);
 
     days.iter()
         .map(|d| {
@@ -588,6 +647,8 @@ mod tests {
             leave: vec![],
             questions: vec![],
             reported: vec![],
+            unmatched: vec![],
+            unwritten_leave: vec![],
             tasks: vec![task("a", &[26, 27]), task("b", &[27])],
         };
         assert_eq!(a.demands(&[]).len(), 3);
@@ -623,6 +684,8 @@ mod tests {
             leave: vec![],
             questions: vec![],
             reported: vec![],
+            unmatched: vec![],
+            unwritten_leave: vec![],
             tasks: vec![task("a", &[(26, 3.0), (27, 1.0)]), task("b", &[(26, 1.0)])],
         };
         let cap = |x: u32, existing: f64| DayCapacity {
@@ -631,6 +694,7 @@ mod tests {
             existing_hours: existing,
             leave_hours: 0.0,
             capacity: 8.0 - existing,
+            reserved: 0.0,
         };
         let days = vec![cap(26, 0.0), cap(27, 3.0), cap(28, 0.0)];
         let p = plan(&a, &days, &[], &[]);
@@ -706,6 +770,8 @@ mod tests {
             leave: vec![],
             questions: vec![],
             reported: vec![],
+            unmatched: vec![],
+            unwritten_leave: vec![],
             tasks: vec![
                 task("a", "Sửa feedback công nợ", Some(4), &[26, 27]),
                 task("b", "Review Module Sự kiện", None, &[27, 28]),
@@ -754,6 +820,8 @@ mod tests {
             ],
             questions: vec![],
             reported: vec![],
+            unmatched: vec![],
+            unwritten_leave: vec![],
             tasks: vec![task("a", "x", None, &[26, 27])],
         };
         a.pin_to_day(d(29));
@@ -863,6 +931,7 @@ mod tests {
             existing_hours: existing,
             leave_hours: leave,
             capacity: 8.0 - existing - leave,
+            reserved: 0.0,
         }
     }
 
@@ -882,6 +951,8 @@ mod tests {
             leave: vec![],
             questions: vec![],
             reported: vec![],
+            unmatched: vec![],
+            unwritten_leave: vec![],
             tasks,
         }
     }
@@ -955,5 +1026,103 @@ mod tests {
                 .unwrap()
                 .contains(&json!("source"))
         );
+    }
+
+    /// Hours planned for each task on `date`.
+    fn hours_on(plan: &[DayPlan], date: NaiveDate) -> Vec<f64> {
+        let day = plan.iter().find(|p| p.date == date).unwrap();
+        day.allocations.iter().map(|a| a.hours).collect()
+    }
+
+    #[test]
+    fn fully_recognised_day_is_still_filled() {
+        let a = analysis(
+            28,
+            28,
+            vec![task("a", "A", None, &[28]), task("b", "B", None, &[28])],
+        );
+        let p = plan(&a, &[cap(28, 0.0, 0.0)], &[], &[]);
+        assert_eq!(hours_on(&p, d(28)), vec![4.0, 4.0]);
+    }
+
+    fn unmatched(day: u32, text: &str) -> Unmatched {
+        Unmatched {
+            date: d(day),
+            text: text.into(),
+        }
+    }
+
+    fn fixed(day: u32, hours: f64) -> FixedEntry {
+        FixedEntry {
+            id: "daily".into(),
+            date: d(day),
+            issue_id: 9,
+            label: "#9".into(),
+            hours,
+            activity_id: None,
+            comments: String::new(),
+        }
+    }
+
+    #[test]
+    fn unknown_work_keeps_its_share_free() {
+        let both = [27, 28, 29];
+        let mut a = analysis(
+            27,
+            29,
+            vec![task("a", "A", None, &both), task("b", "B", None, &both)],
+        );
+        a.unmatched = vec![
+            unmatched(28, "Mới 1"),
+            unmatched(28, "Mới 2"),
+            unmatched(29, "Mới 1"),
+        ];
+        let mut days = [cap(27, 0.0, 0.0), cap(28, 0.0, 0.0), cap(29, 0.0, 0.0)];
+        reserve_unmatched(&a, &mut days, &[]);
+        assert_eq!(days.each_ref().map(|d| d.reserved), [0.0, 4.0, 3.0]);
+
+        let p = plan(&a, &days, &[], &[]);
+        assert_eq!(hours_on(&p, d(27)), vec![4.0, 4.0]);
+        assert_eq!(hours_on(&p, d(28)), vec![2.0, 2.0]);
+        assert_eq!(hours_on(&p, d(29)), vec![2.5, 2.5]);
+        // Unticking a task does not hand out the free part.
+        let p = plan(&a, &days, &[], &["a".into()]);
+        assert_eq!(hours_on(&p, d(28)), vec![4.0]);
+    }
+
+    #[test]
+    fn reserved_time_comes_after_logged_and_recurring() {
+        let mut a = analysis(27, 29, vec![task("a", "A", None, &[27, 28])]);
+        a.unmatched = vec![unmatched(27, "Mới"), unmatched(29, "Mới")];
+        a.unmatched
+            .extend((0..40).map(|i| unmatched(28, &format!("Mới {i}"))));
+        let mut days = [cap(27, 3.0, 0.0), cap(28, 0.0, 0.0), cap(29, 0.0, 0.0)];
+        let fixed = [fixed(27, 1.0), fixed(29, 0.5)];
+        reserve_unmatched(&a, &mut days, &fixed);
+        // 8h − 3h logged − 1h recurring, shared by two; a day of 41 lines; a day with unknown work only.
+        assert_eq!(days.each_ref().map(|d| d.reserved), [2.0, 8.0, 7.5]);
+
+        let p = plan(&a, &days, &fixed, &[]);
+        assert_eq!(hours_on(&p, d(27)), vec![2.0]);
+        assert_eq!(p[1].allocations.iter().map(|a| a.hours).sum::<f64>(), 0.0);
+    }
+
+    #[test]
+    fn leave_not_written_keeps_half_a_day_free() {
+        let mut a = analysis(26, 28, vec![task("a", "A", None, &[26, 27, 28])]);
+        a.unwritten_leave = vec![
+            unmatched(26, "nghỉ sáng"),
+            unmatched(27, "nghỉ sáng"),
+            unmatched(28, "nghỉ sáng"),
+        ];
+        a.unmatched = vec![unmatched(27, "Mới")];
+        let mut days = [cap(26, 0.0, 0.0), cap(27, 0.0, 0.0), cap(28, 6.0, 0.0)];
+        reserve_leave(&a, &mut days, 8.0);
+        reserve_unmatched(&a, &mut days, &[]);
+        // Leave only; leave, then unknown work's half of the rest; less than half a day left.
+        assert_eq!(days.each_ref().map(|d| d.reserved), [4.0, 6.0, 2.0]);
+        let p = plan(&a, &days, &[], &[]);
+        assert_eq!(hours_on(&p, d(26)), vec![4.0]);
+        assert_eq!(hours_on(&p, d(27)), vec![2.0]);
     }
 }

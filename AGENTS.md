@@ -31,7 +31,7 @@ Match existing code: TypeScript uses two-space indentation, double quotes, and s
 
 ## Testing Guidelines
 
-Rust tests use inline `mod tests` modules, `#[test]`, `#[tokio::test]`, and Wiremock. Name tests after behavior, such as `unauthorized_maps_to_error`. Cover changed planning, persistence, and API behavior. Frontend logic without React is tested with `node --test` in `tests/*.test.mjs`; the modules under test may only use `import type`. No coverage threshold is configured. Run `make test`; inspect UI changes with `make mock`.
+Rust tests use inline `mod tests` modules, `#[test]`, `#[tokio::test]`, and Wiremock. Name tests after behavior, such as `unauthorized_maps_to_error`. Cover changed planning, persistence, and API behavior. Frontend logic without React is tested with `node --test` in `tests/*.test.mjs`; the modules under test may only use `import type`. The user's path is tested with `playwright-core` in `tests/e2e/*.test.mjs`, on the mock UI in the installed Google Chrome (`node --test tests/e2e/*.test.mjs`). No coverage threshold is configured. Run `make test`; inspect UI changes with `make mock`.
 
 ## Commit & Pull Request Guidelines
 
