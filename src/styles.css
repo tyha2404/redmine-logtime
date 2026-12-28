@@ -1,110 +1,82 @@
-/* Workspace tokens after VS Code's default themes: "Light Modern" here,
-   "Dark Modern" below. Flat surfaces, thin borders, one blue for actions. */
+@font-face {
+  font-family: "Archivo";
+  src: url("./fonts/Archivo-Regular.ttf");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("./fonts/Archivo-SemiBold.ttf");
+  font-weight: 500 600;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("./fonts/Archivo-Bold.ttf");
+  font-weight: 700;
+}
+
+/* Black and gold, shared with Màu Phim and Rowlens (see DESIGN.md). Neutral
+   grays layered by lightness; gold only for selection, the main action and
+   links. The app is always dark. */
 :root {
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f8f8f8;
-  --ink: #3b3b3b;
-  --ink-2: #6e6e6e;
-  --line: #e5e5e5;
-  --accent: #005fb8;
-  --accent-ink: #ffffff;
-  --primary: #005fb8;
-  --primary-ink: #ffffff;
-  --primary-hover: #0258a8;
-  --link-hover: #005fb8;
-  --focus: #005fb8;
+  --bg: #1a1a1a;
+  --surface: #2a2a2a;
+  --surface-2: #303030;
+  --ink: #f2f2f2;
+  --ink-2: #b8b8b8;
+  --line: #3d3d3d;
+  --accent: #ffd21f;
+  --accent-ink: #161300;
+  --primary: #ffd21f;
+  --primary-ink: #161300;
+  --primary-hover: #ffe173;
+  --link-hover: #ffe173;
+  /* Keyboard focus is white: gold already means selected. */
+  --focus: #f2f2f2;
   /* Secondary buttons, text fields, hover on flat controls. */
-  --btn2-bg: #e5e5e5;
-  --btn2-ink: #3b3b3b;
-  --btn2-hover: #cccccc;
-  --input-bg: #ffffff;
-  --input-line: #cecece;
-  --hover: rgba(184, 184, 184, 0.31);
-  --scroll-thumb: rgba(100, 100, 100, 0.4);
+  --btn2-bg: rgba(255, 255, 255, 0.11);
+  --btn2-ink: #f2f2f2;
+  --btn2-hover: rgba(255, 255, 255, 0.18);
+  --input-bg: #1a1a1a;
+  --input-line: #767676;
+  --hover: rgba(255, 255, 255, 0.11);
+  --scroll-thumb: rgba(138, 138, 138, 0.5);
 
   /* Chrome: activity bar and status bar. */
-  --avatar-bg: #005fb8;
-  --guide-bg: #f8f8f8;
-  --guide-ink: #1f1f1f;
-  --guide-hover: rgba(184, 184, 184, 0.31);
+  --avatar-bg: #3d3d3d;
+  --guide-bg: #0e0e0e;
+  --guide-ink: #f2f2f2;
+  --guide-hover: rgba(255, 255, 255, 0.11);
   --guide-active: transparent;
-  --guide-active-icon: #1f1f1f;
-  --activity-ink: #616161;
-  --status-remote-bg: #005fb8;
-  --status-remote-ink: #ffffff;
+  --guide-active-icon: #ffd21f;
+  --activity-ink: #b8b8b8;
+  --status-remote-bg: #2a2a2a;
+  --status-remote-ink: #f2f2f2;
 
-  --full: #388a34;
-  --partial: #bf8803;
-  --missing: #e51400;
-  --over: #1a85ff;
-  --leave: #8f4ac6;
-  --off: #cccccc;
-  --pending: #005fb8;
+  /* Day states. Partial is orange, so it is not read as the gold accent. */
+  --full: #63c174;
+  --partial: #ffa04d;
+  --missing: #ff7b70;
+  --over: #7db4ff;
+  --leave: #c9a2f2;
+  --off: #5c5c5c;
+  --pending: #ffd21f;
 
   /* One height for text fields and dropdowns, one for compact inline ones. */
   --control-h: 32px;
   --control-h-s: 28px;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4c4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
   /* Motion: every animation and transition runs at a constant (linear) pace. */
   --motion-fast: 120ms;
   --motion: 200ms;
   --motion-slow: 360ms;
   --skel: color-mix(in srgb, var(--ink) 7%, transparent);
   --skel-hi: color-mix(in srgb, var(--ink) 14%, transparent);
-  --radius-s: 2px;
-  --radius-m: 4px;
-  /* VS Code's UI font: the system's own. */
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Ubuntu", "Droid Sans", system-ui, sans-serif;
-  color-scheme: light;
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --font: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", "Ubuntu", "Droid Sans", system-ui, sans-serif;
+  color-scheme: dark;
   --page-gutter: clamp(20px, 3vw, 40px);
   --space-section: 32px;
-}
-
-/* System dark appearance: VS Code's "Dark Modern". */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1f1f1f;
-    --surface: #181818;
-    --surface-2: #252526;
-    --ink: #cccccc;
-    --ink-2: #9d9d9d;
-    --line: #2b2b2b;
-    --accent: #4daafc;
-    --accent-ink: #1f1f1f;
-    --primary: #0078d4;
-    --primary-ink: #ffffff;
-    --primary-hover: #026ec1;
-    --link-hover: #4daafc;
-    --focus: #0078d4;
-    --btn2-bg: #313131;
-    --btn2-ink: #cccccc;
-    --btn2-hover: #3c3c3c;
-    --input-bg: #313131;
-    --input-line: #3c3c3c;
-    --hover: rgba(90, 93, 94, 0.31);
-    --scroll-thumb: rgba(121, 121, 121, 0.4);
-
-    --avatar-bg: #0078d4;
-    --guide-bg: #181818;
-    --guide-ink: #d7d7d7;
-    --guide-hover: rgba(90, 93, 94, 0.31);
-    --guide-active: transparent;
-    --guide-active-icon: #d7d7d7;
-    --activity-ink: #868686;
-    --status-remote-bg: #0078d4;
-    --status-remote-ink: #ffffff;
-
-    --full: #2ea043;
-    --partial: #cca700;
-    --missing: #f85149;
-    --over: #3794ff;
-    --leave: #b180d7;
-    --off: #3f3f3f;
-    --pending: #4daafc;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaaaaa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
-    color-scheme: dark;
-  }
 }
 
 * {
@@ -134,11 +106,16 @@ textarea {
   color: inherit;
 }
 
+::placeholder {
+  color: #949494;
+  opacity: 1;
+}
+
 :focus-visible {
-  outline: 1px solid var(--focus);
+  outline: 2px solid var(--focus);
   outline-offset: -1px;
 }
-/* On controls filled with the focus colour the ring needs a gap to be seen. */
+/* On controls filled with gold or red the ring needs a gap to be seen. */
 .btn.primary:focus-visible,
 .btn.danger-solid:focus-visible,
 input[type="checkbox"]:focus-visible {
@@ -293,7 +270,7 @@ body {
   height: 24px;
   border-radius: 50%;
   background: var(--avatar-bg);
-  color: #fff;
+  color: var(--ink);
   font-size: 11px;
   font-weight: 600;
 }
@@ -325,7 +302,7 @@ body {
   font: inherit;
   white-space: nowrap;
 }
-/* The connection sits where the editor shows its remote: a filled blue block. */
+/* The connection sits where the editor shows its remote: a filled block. */
 .status-item.is-remote {
   padding: 0 10px;
   background: var(--status-remote-bg);
@@ -374,6 +351,12 @@ body {
 .btn.primary {
   background: var(--primary);
   color: var(--primary-ink);
+  font-weight: 600;
+}
+/* Locked: gray, not a muddy gold. */
+.btn.primary:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
 }
 .btn.primary:hover:not(:disabled) {
   background: var(--primary-hover);
@@ -390,7 +373,7 @@ body {
 }
 .btn.danger-solid {
   background: var(--missing);
-  color: #fff;
+  color: var(--primary-ink);
 }
 .btn.small {
   padding: 2px 8px;
@@ -445,13 +428,13 @@ input[type="checkbox"] {
 input[type="checkbox"]:checked {
   background-color: var(--primary);
   border-color: var(--primary);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='white' stroke-width='1.6' d='m3.5 8.2 3 3 6-6.4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23161300' stroke-width='1.6' d='m3.5 8.2 3 3 6-6.4'/%3E%3C/svg%3E");
 }
 /* Some of a group ticked: a dash. */
 input[type="checkbox"]:indeterminate {
   background-color: var(--primary);
   border-color: var(--primary);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='white' stroke-width='1.6' d='M4 8h8'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23161300' stroke-width='1.6' d='M4 8h8'/%3E%3C/svg%3E");
 }
 input[type="checkbox"]:disabled {
   opacity: 0.5;
@@ -530,7 +513,7 @@ input[type="number"]::-webkit-outer-spin-button {
   border-radius: var(--radius-m);
   background: var(--surface);
   box-shadow:
-    0 12px 32px rgba(20, 30, 40, 0.2),
+    0 12px 32px rgba(0, 0, 0, 0.5),
     0 0 0 1px var(--line);
   animation: pop-in var(--motion-fast) linear backwards;
 }
@@ -759,12 +742,6 @@ button.stat:hover {
 .day[aria-selected="true"] {
   transform: none;
   box-shadow: inset 0 0 0 2px var(--accent);
-}
-/* Keep the selection ring equally clear in dark appearance. */
-@media (prefers-color-scheme: dark) {
-  .day[aria-selected="true"] {
-    box-shadow: inset 0 0 0 2px var(--accent);
-  }
 }
 /* Days off sink into the page: not part of the quota. */
 .day.off {
@@ -1044,17 +1021,11 @@ button.stat:hover {
 }
 .entry {
   /* --hue is set per project (projectHue). */
-  --project-bg: hsl(var(--hue, 210) 70% 93%);
-  --project-ink: hsl(var(--hue, 210) 55% 30%);
+  --project-bg: hsl(var(--hue, 210) 35% 22%);
+  --project-ink: hsl(var(--hue, 210) 75% 82%);
   padding: 10px 12px;
   border-radius: var(--radius-s);
   background: var(--surface-2);
-}
-@media (prefers-color-scheme: dark) {
-  .entry {
-    --project-bg: hsl(var(--hue, 210) 35% 22%);
-    --project-ink: hsl(var(--hue, 210) 75% 82%);
-  }
 }
 /* Project and parent task on their own lines, wrapping rather than cut, so
    a long project name never hides the parent. */
@@ -2068,7 +2039,7 @@ select::-ms-expand {
   place-items: start center;
   padding: max(48px, 16vh) 32px 48px;
   overflow: auto;
-  background: var(--surface);
+  background: var(--bg);
 }
 .setup {
   display: grid;
@@ -2419,7 +2390,7 @@ select::-ms-expand {
   width: min(420px, calc(100vw - 32px));
   padding: 28px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: var(--surface);
   color: var(--ink);
   box-shadow:
@@ -2429,7 +2400,7 @@ select::-ms-expand {
   overflow-y: auto;
 }
 .confirm-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(14, 14, 14, 0.7);
 }
 .confirm-dialog h2 {
   margin: 0 0 12px;
@@ -2590,7 +2561,7 @@ select::-ms-expand {
   background: var(--surface);
   box-shadow:
     0 0 0 1px var(--line),
-    0 12px 32px rgba(0, 0, 0, 0.18);
+    0 12px 32px rgba(0, 0, 0, 0.5);
   animation: pop-in var(--motion-fast) linear;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2790,7 +2761,7 @@ select::-ms-expand {
   background: var(--surface);
   box-shadow:
     0 0 0 1px var(--line),
-    0 12px 32px rgba(0, 0, 0, 0.18);
+    0 12px 32px rgba(0, 0, 0, 0.5);
 }
 .ipick-option {
   display: flex;
