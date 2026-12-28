@@ -26,6 +26,7 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
 ### Frontend ↔ backend
 
 - `useAiRun(slot)` keeps each AI job in a module-level store by slot (`report`, `day:<date>`, `profile`), so leaving a page does not lose it: the page shows the run again when it comes back and `pending()` hands over the result.
+- `useDraft(slot, empty)` (`src/useDraft.ts`, store in `src/drafts.ts`) does the same for what the user typed or corrected: the report flow (`report`, `day:<date>`), the day panel (`panel:<date>`) and its forms (`add:<date>`, `leave:<date>`). It lasts while the app runs, not across a restart; moving to another Redmine URL clears it.
 - `src/api.ts` holds typed wrappers whose shapes mirror the Rust serde structs (snake_case). It calls `src/bridge.ts`, which sends `invoke`/`listen` to Tauri, or to `src/mock.ts` when `VITE_MOCK=1`.
 - Adding or changing a command touches four places:
   - the Rust fn in `src-tauri/src/*_commands.rs`

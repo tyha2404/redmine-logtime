@@ -13,6 +13,10 @@ import {
   useLeaveEntries,
   type LeaveSpan,
 } from "./leave";
+import { useDraft } from "./useDraft";
+
+/** Where a day's half-filled form is kept (`clearDraft` once sent or cancelled). */
+export const leaveSlot = (date: string) => `leave:${date}`;
 
 const SPANS: { span: LeaveSpan; label: string }[] = [
   { span: "full", label: "Cả ngày" },
@@ -34,14 +38,18 @@ export default function LeaveForm(props: {
 }) {
   const { date, settings, onAdd, onCancel, onOpenSettings } = props;
   const types = settings.leave_types;
-  const [typeKey, setTypeKey] = useState(types[0]?.key ?? "");
-  const [span, setSpan] = useState<LeaveSpan>("full");
-  const [subject, setSubject] = useState("");
-  const [edited, setEdited] = useState(false);
+  const [draft, patch] = useDraft(leaveSlot(date), () => ({
+    typeKey: types[0]?.key ?? "",
+    span: "full" as LeaveSpan,
+    /** The user's own subject; null follows the choices. */
+    typedSubject: null as string | null,
+  }));
+  const { typeKey, span } = draft;
   const [parent, setParent] = useState<LeaveParent | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const type = types.find((t) => t.key === typeKey) ?? types[0];
+  const subject = draft.typedSubject ?? (type ? leaveSubject(settings, type, date, span) : "");
   const year = Number(date.slice(0, 4));
   const { entries } = useLeaveEntries(year);
   const blocked = useMemo(() => whyNoLeave(settings, date, entries, span), [settings, date, entries, span]);
@@ -50,11 +58,6 @@ export default function LeaveForm(props: {
       entries && type ? leaveYear(settings, year, entries).balances.find((b) => b.type.key === type.key) : undefined,
     [entries, settings, year, type],
   );
-
-  // The subject follows the choices until the user types their own.
-  useEffect(() => {
-    if (type && !edited) setSubject(leaveSubject(settings, type, date, span));
-  }, [type, span, date, settings, edited]);
 
   useEffect(() => {
     if (!type) return;
@@ -103,7 +106,7 @@ export default function LeaveForm(props: {
             aria-checked={t.key === type.key}
             aria-label={t.label}
             title={`${t.label} (${t.project_name})`}
-            onClick={() => setTypeKey(t.key)}
+            onClick={() => patch({ typeKey: t.key })}
           >
             {shortLabel(t.label)}
           </button>
@@ -111,7 +114,7 @@ export default function LeaveForm(props: {
       </div>
       <div className="segmented" role="radiogroup" aria-label="Thời gian nghỉ">
         {SPANS.map((s) => (
-          <button key={s.span} role="radio" aria-checked={s.span === span} onClick={() => setSpan(s.span)}>
+          <button key={s.span} role="radio" aria-checked={s.span === span} onClick={() => patch({ span: s.span })}>
             {s.label}
           </button>
         ))}
@@ -131,13 +134,7 @@ export default function LeaveForm(props: {
 
       <label className="field">
         <span>Tên issue nghỉ</span>
-        <input
-          value={subject}
-          onChange={(e) => {
-            setSubject(e.target.value);
-            setEdited(true);
-          }}
-        />
+        <input value={subject} onChange={(e) => patch({ typedSubject: e.target.value })} />
       </label>
       {!settings.leave_name.trim() && (
         <p className="hint">

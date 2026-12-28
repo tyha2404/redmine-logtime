@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Settings, type TrayAction } from "./api";
 import CalendarPage, { type DayAsk } from "./CalendarPage";
 import type { FillAsk } from "./ReportComposer";
+import { clearDrafts } from "./drafts";
 import HistoryPage from "./HistoryPage";
 import LeavePage from "./LeavePage";
 import { Icon, type IconName } from "./icons";
@@ -72,6 +73,15 @@ function Shell() {
       .then((u) => setMe(`${u.lastname} ${u.firstname}`.trim() || u.login))
       .catch(() => setMe(null));
   }, [settings?.redmine_url, settings?.accept_invalid_certs, page === "setup"]);
+
+  // Drafts name issues of the Redmine they were made on.
+  const draftsOf = useRef<string | null>(null);
+  useEffect(() => {
+    const url = settings?.redmine_url;
+    if (!url) return;
+    if (draftsOf.current && draftsOf.current !== url) clearDrafts();
+    draftsOf.current = url;
+  }, [settings?.redmine_url]);
 
   const loadSettings = useCallback(() => api.getSettings().then((v) => setSettings(v.settings)), []);
 

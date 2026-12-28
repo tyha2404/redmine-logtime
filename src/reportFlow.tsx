@@ -27,7 +27,8 @@ import QuotaRail from "./QuotaRail";
 import { recurringId, recurringItem, subjectOf } from "./recurring";
 import { useToast } from "./toast";
 import { useAiRun } from "./useAiRun";
-import { SubtaskFieldInputs, useSubtaskFields } from "./SubtaskFields";
+import { SubtaskFieldInputs, useSubtaskFields, type PickedFields } from "./SubtaskFields";
+import { useDraft } from "./useDraft";
 import WriteDialog from "./WriteDialog";
 import { failedOps, replacedBy } from "./writePhase";
 
@@ -71,81 +72,92 @@ function recentParents(): Promise<IssueBrief[]> {
 const itemId = (task: string, date: string) => `${task}|${date}`;
 const leaveId = (date: string) => `leave|${date}`;
 
+/** A report and everything the user decided about it, kept while the app runs (see `useDraft`). */
+interface ReportDraft {
+  text: string;
+  /** The last report saved for this slot has been read into the draft. */
+  restored: boolean;
+  view: ReportView | null;
+  tasks: TaskView[];
+  choices: Record<string, Choice>;
+  plans: DayPlan[];
+  /** Hours the user typed, by item id; the planner's split otherwise. */
+  edits: Record<string, number>;
+  /** Hours written to Redmine from this analysis, by item id. */
+  written: Record<string, number>;
+  /** Entries Redmine refused, by item id: writing them again replaces these ops. */
+  refused: Record<string, number>;
+  /** Unticked entries (task and date, or a day off), by item id. */
+  off: Set<string>;
+  /** Custom field values picked for new sub-tasks. */
+  picked: PickedFields;
+}
+
+/** A new analysis, before the user changes anything. */
+const analysed = (v: ReportView | null): Omit<ReportDraft, "text"> => ({
+  restored: true,
+  view: v,
+  tasks: v?.tasks ?? [],
+  choices: Object.fromEntries(
+    (v?.tasks ?? []).map((t) => [
+      t.task.key,
+      {
+        parent: t.parent,
+        subtask: t.existing_subtask?.id ?? "new",
+        subject: t.task.subtask_subject || t.task.text,
+        subKey: newId(),
+        activity: t.task.activity_id ?? null,
+      },
+    ]),
+  ),
+  plans: [],
+  edits: {},
+  written: {},
+  refused: {},
+  off: new Set(v ? recurringOnMissing(v).map(recurringId) : []),
+  picked: {},
+});
+
+const NO_REPORT: ReportDraft = { text: "", ...analysed(null), restored: false };
+
 /**
  * Report text → Claude analysis → per-task choices (parent, sub-task, hours)
  * → one confirmed write to Redmine. Shared by the "Ghi logtime" page (one or
  * many days, `day` = null) and the calendar's day panel (`day` = that date).
  */
 export function useReportFlow(day: string | null, settings: Settings) {
-  const ai = useAiRun(day ? `day:${day}` : "report");
-  const [text, setText] = useState("");
-  const [view, setView] = useState<ReportView | null>(null);
-  const [tasks, setTasks] = useState<TaskView[]>([]);
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const [plans, setPlans] = useState<DayPlan[]>([]);
+  const slot = day ? `day:${day}` : "report";
+  const ai = useAiRun(slot);
+  // Written to even when an analysis ends after the user left the page.
+  const [draft, patch] = useDraft(slot, NO_REPORT);
+  const { text, restored, view, tasks, choices, plans, edits, written, refused, off } = draft;
   const [profile, setProfile] = useState<Profile | null>(null);
   /** Activities a work entry can use (leave ones left out), for the activity picker. */
   const [activities, setActivities] = useState<Activity[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  /** Hours the user typed, by item id; the planner's split otherwise. */
-  const [edits, setEdits] = useState<Record<string, number>>({});
-  /** Hours written to Redmine from this analysis, by item id. */
-  const [written, setWritten] = useState<Record<string, number>>({});
-  /** Entries Redmine refused, by item id: writing them again replaces these ops. */
-  const [refused, setRefused] = useState<Record<string, number>>({});
   /** The user's sub-tasks under each parent, to log on one that exists. */
   const [children, setChildren] = useState<Record<number, IssueBrief[]>>({});
   const asked = useRef(new Set<number>());
-  /** Unticked entries (task and date, or a day off), by item id. */
-  const [off, setOff] = useState<Set<string>>(new Set());
-  /** The last report for this slot has been restored into `text`. */
-  const [restored, setRestored] = useState(false);
 
-  const adopt = useCallback((v: ReportView | null) => {
-    setView(v);
-    setTasks(v?.tasks ?? []);
-    setPlans([]);
-    setEdits({});
-    setWritten({});
-    setRefused({});
-    setOff(new Set(v ? recurringOnMissing(v).map(recurringId) : []));
-    setChoices(
-      Object.fromEntries(
-        (v?.tasks ?? []).map((t) => [
-          t.task.key,
-          {
-            parent: t.parent,
-            subtask: t.existing_subtask?.id ?? "new",
-            subject: t.task.subtask_subject || t.task.text,
-            subKey: newId(),
-            activity: t.task.activity_id ?? null,
-          },
-        ]),
-      ),
-    );
-  }, []);
+  const setText = (text: string) => patch({ text });
+  const adopt = useCallback((v: ReportView | null) => patch(analysed(v)), [patch]);
 
-  // Restore what was last typed and analysed for this slot, then the result
-  // of an analysis still running from before the user left the page.
+  // The first time since the app started: what was last analysed for this slot.
   useEffect(() => {
-    let live = true;
-    const running = ai.pending<ReportView>();
+    if (restored) return;
     api
       .getLastReport(day)
-      .then((r) => {
-        if (!live) return;
-        setText(r.text);
-        adopt(r.view);
-      })
-      .catch(() => {})
-      .finally(() => live && setRestored(true))
-      .then(() => running)
-      .then((v) => live && v && adopt(v));
+      .then((r) => patch((d) => (d.restored || d.text ? { restored: true } : { text: r.text, ...analysed(r.view) })))
+      .catch(() => patch({ restored: true }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day, patch]);
+  useEffect(() => {
+    let live = true;
     api.getProfile().then((p) => live && setProfile(p));
     return () => {
       live = false;
     };
-  }, [day, adopt, ai.pending]);
+  }, []);
 
   /** Recurring work as it will be written: ticked ones, with the hours the user typed. */
   const fixed = useMemo(
@@ -184,13 +196,13 @@ export function useReportFlow(day: string | null, settings: Settings) {
     setPlanning(true);
     api
       .planReport(planView, [])
-      .then((p) => live && setPlans(p))
+      .then((p) => live && patch({ plans: p }))
       .catch((e) => live && setNotice(errorText(e)))
       .finally(() => live && setPlanning(false));
     return () => {
       live = false;
     };
-  }, [planView]);
+  }, [planView, patch]);
 
   // Sub-tasks of every chosen parent, fetched once each.
   useEffect(() => {
@@ -228,14 +240,14 @@ export function useReportFlow(day: string | null, settings: Settings) {
       .catch(() => {});
   }, [settings.leave_types, settings.default_activity_id]);
 
-  const setChoice = (key: string, patch: Partial<Choice>) =>
-    setChoices((c) => ({ ...c, [key]: { ...c[key], ...patch } }));
+  const setChoice = (key: string, change: Partial<Choice>) =>
+    patch((d) => ({ choices: { ...d.choices, [key]: { ...d.choices[key], ...change } } }));
 
   const setOn = (ids: string[], on: boolean) =>
-    setOff((prev) => {
-      const next = new Set(prev);
-      ids.forEach((id) => (on ? next.delete(id) : next.add(id)));
-      return next;
+    patch((d) => {
+      const off = new Set(d.off);
+      ids.forEach((id) => (on ? off.delete(id) : off.add(id)));
+      return { off };
     });
 
   /**
@@ -251,7 +263,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
     const pin: Record<string, number> = {};
     for (const t of tasks.filter((x) => !parentless(x)))
       for (const d of daysOf(t)) if (d.on && !d.written) pin[d.id] = d.hours;
-    setEdits((e) => ({ ...e, ...pin }));
+    patch((d) => ({ edits: { ...d.edits, ...pin } }));
     setOn(
       drop.map((d) => d.id),
       false,
@@ -260,14 +272,16 @@ export function useReportFlow(day: string | null, settings: Settings) {
 
   const changeParent = (key: string, parent: IssueBrief) => {
     setChoice(key, { parent, subtask: "new", subKey: newId() });
-    setTasks((ts) =>
-      ts.map((t) => (t.task.key === key ? { ...t, problems: t.problems.filter((p) => !p.includes("task cha")) } : t)),
-    );
+    patch((d) => ({
+      tasks: d.tasks.map((t) =>
+        t.task.key === key ? { ...t, problems: t.problems.filter((p) => !p.includes("task cha")) } : t,
+      ),
+    }));
   };
 
   const changeSubject = (key: string, subject: string) => setChoice(key, { subject, subKey: newId() });
 
-  const setHours = (id: string, hours: number) => setEdits((e) => ({ ...e, [id]: hours }));
+  const setHours = (id: string, hours: number) => patch((d) => ({ edits: { ...d.edits, [id]: hours } }));
 
   /** Options for "Task con": the user's sub-tasks of the parent, plus the one Claude found. */
   const subtasksOf = (t: TaskView): IssueBrief[] => {
@@ -354,6 +368,7 @@ export function useReportFlow(day: string | null, settings: Settings) {
       };
       return [{ subtask, error: null }];
     }),
+    [draft.picked, (picked) => patch((d) => ({ picked: picked(d.picked) }))],
   );
   const blankField = tasksToWrite
     .filter((t) => choices[t.task.key].subtask === "new")
@@ -459,12 +474,12 @@ export function useReportFlow(day: string | null, settings: Settings) {
   const afterWrite = async (batch: Batch): Promise<number> => {
     // A refusal tells which fields the remaining rows have to ask for.
     if (batch.ops.some((o) => o.payload.op === "create_subtask" && o.status === "failed")) fields.reload();
-    setRefused((r) => ({ ...r, ...failedOps(batch) }));
+    patch((d) => ({ refused: { ...d.refused, ...failedOps(batch) } }));
     const done = batch.ops.filter((o) => o.payload.op === "create_time_entry" && o.status === "done");
     if (done.length === 0) return 0;
     const now = { ...written };
     for (const o of done) if (o.payload.op === "create_time_entry") now[o.payload.id] = o.payload.hours;
-    setWritten(now);
+    patch({ written: now });
     // Remember each written task's parent and sub-task for the next report.
     const learned: LearnedTask[] = [];
     for (const t of tasks) {

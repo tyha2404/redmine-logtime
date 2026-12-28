@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import AddEntryForm from "./AddEntryForm";
+import AddEntryForm, { addSlot } from "./AddEntryForm";
 import AiLog from "./AiLog";
 import GchatImport, { appendBlocks, dayChatBlocks } from "./GchatImport";
 import { CalendarSkeleton, PanelSkeleton, Skel } from "./Skeleton";
-import LeaveForm from "./LeaveForm";
+import LeaveForm, { leaveSlot } from "./LeaveForm";
 import {
   api,
   errorText,
@@ -26,6 +26,8 @@ import { fmtDays } from "./leave";
 import { useToast } from "./toast";
 import { exitDelay } from "./useModal";
 import WriteDialog from "./WriteDialog";
+import { clearDraft } from "./drafts";
+import { useDraft } from "./useDraft";
 import { failedOps } from "./writePhase";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -583,17 +585,19 @@ function DayPanel(props: {
 }) {
   const { day, settings, onOpenSettings, onOpenHistory, onWritten, ask, onAskTaken } = props;
   const toast = useToast();
-  const [mode, setMode] = useState<PanelMode>(() =>
+  // An open form stays open, with what was typed, while the user looks at other days and pages.
+  const [{ mode, refused }, patch] = useDraft(`panel:${day?.date ?? ""}`, () => ({
     // Browser mock mode can open a composer directly: ?panel=report
-    import.meta.env.VITE_MOCK === "1"
-      ? ((new URLSearchParams(location.search).get("panel") as PanelMode) ?? "idle")
-      : "idle",
-  );
+    mode:
+      import.meta.env.VITE_MOCK === "1"
+        ? ((new URLSearchParams(location.search).get("panel") as PanelMode) ?? "idle")
+        : ("idle" as PanelMode),
+    /** Ops of the open form that Redmine refused: sending the form again replaces them. */
+    refused: [] as number[],
+  }));
+  const setMode = (mode: PanelMode) => patch({ mode, refused: [] });
   /** A form's entries waiting for "Ghi ngay" in the confirmation dialog. */
   const [plan, setPlan] = useState<WritePlan | null>(null);
-  /** Ops of the open form that Redmine refused: sending the form again replaces them. */
-  const [refused, setRefused] = useState<number[]>([]);
-  useEffect(() => setRefused([]), [mode]);
   /** The tray's quick-match request being run (remounts the report on each). */
   const [quickRun, setQuickRun] = useState(0);
   /** The logged entry whose task is being renamed in place. */
@@ -625,15 +629,23 @@ function DayPanel(props: {
   /** A day already full on Redmine is read-only here. */
   const locked = day.hours >= hpd;
 
+  /** Closes the add or leave form, sent or cancelled: nothing of it is kept. */
+  const dropForm = () => {
+    clearDraft(addSlot(day.date));
+    clearDraft(leaveSlot(day.date));
+    setMode("idle");
+  };
+
   const closed = (batch: Batch | null) => {
     setPlan(null);
     const ok = batch?.ops.filter((o) => isMainOp(o) && o.status === "done").length ?? 0;
     if (!batch) return;
-    if (ok === 0) return setRefused(Object.values(failedOps(batch)));
-    setMode("idle");
+    if (ok === 0) return patch({ refused: Object.values(failedOps(batch)) });
+    const { verb, noun } = batchWhat(batch.ops);
+    // Renaming a task leaves a form that is open next to it alone.
+    if (noun !== "task") dropForm();
     setEditing(null);
     onWritten();
-    const { verb, noun } = batchWhat(batch.ops);
     toast(
       noun === "task"
         ? `Đã đổi tên task trên Redmine.`
@@ -684,7 +696,7 @@ function DayPanel(props: {
             settings={settings}
             remainingHours={remaining}
             onAdd={(items, subtasks) => setPlan({ items, subtasks, replaces: refused })}
-            onCancel={() => setMode("idle")}
+            onCancel={dropForm}
           />
         </section>
       )}
@@ -698,7 +710,7 @@ function DayPanel(props: {
             date={day.date}
             settings={settings}
             onOpenSettings={onOpenSettings}
-            onCancel={() => setMode("idle")}
+            onCancel={dropForm}
             onAdd={(item, subtask) => setPlan({ items: [item], subtasks: [subtask], replaces: refused })}
           />
         </section>

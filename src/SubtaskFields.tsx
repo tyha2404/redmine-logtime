@@ -12,8 +12,14 @@ export function refusedSubtasks(ops: Op[]): FieldRequest[] {
 const parentsOf = (wanted: string) =>
   new Map((JSON.parse(wanted) as FieldRequest[]).map((r) => [r.subtask.key, r.subtask.parent_id]));
 
-/** The custom fields these sub-tasks need and the values picked for them. */
-export function useSubtaskFields(requests: FieldRequest[]) {
+/** Values by sub-task, parent and field: another parent brings its own suggestion. */
+export type PickedFields = Record<string, string | string[]>;
+
+/** The custom fields these sub-tasks need and the values picked for them; `kept` holds the picks elsewhere. */
+export function useSubtaskFields(
+  requests: FieldRequest[],
+  kept?: [PickedFields, (change: (p: PickedFields) => PickedFields) => void],
+) {
   const wanted = JSON.stringify(requests);
   const [round, setRound] = useState(0);
   const lookup = `${round}:${wanted}`;
@@ -23,8 +29,8 @@ export function useSubtaskFields(requests: FieldRequest[]) {
     rows: SubtaskFields[];
     error: string | null;
   } | null>(null);
-  /** By sub-task, parent and field: another parent brings its own suggestion. */
-  const [picked, setPicked] = useState<Record<string, string | string[]>>({});
+  const own = useState<PickedFields>({});
+  const [picked, setPicked] = kept ?? own;
 
   useEffect(() => {
     const list = JSON.parse(wanted) as FieldRequest[];

@@ -12,8 +12,12 @@ import {
 } from "./api";
 import { fmtHours } from "./fmt";
 import Tabs from "./Tabs";
+import { useDraft } from "./useDraft";
 
 type Mode = "existing" | "subtask";
+
+/** Where a day's half-filled form is kept (`clearDraft` once sent or cancelled). */
+export const addSlot = (date: string) => `add:${date}`;
 
 interface Props {
   date: string;
@@ -54,14 +58,18 @@ function useIssueLookup(raw: string) {
 }
 
 export default function AddEntryForm({ date, settings, remainingHours, onAdd, onCancel }: Props) {
-  const [mode, setMode] = useState<Mode>("existing");
-  const [issueRaw, setIssueRaw] = useState("");
-  const [subject, setSubject] = useState("");
-  const [trackerId, setTrackerId] = useState<number | null>(settings.subtask_tracker_id);
-  // Text, so an empty or half-typed value stays as typed until submit.
-  const [hoursRaw, setHoursRaw] = useState(String(remainingHours > 0 ? remainingHours : 1));
-  const [activityId, setActivityId] = useState<number | null>(settings.default_activity_id);
-  const [comments, setComments] = useState("");
+  const [draft, patch] = useDraft(addSlot(date), () => ({
+    mode: "existing" as Mode,
+    issueRaw: "",
+    subject: "",
+    trackerId: settings.subtask_tracker_id,
+    // Text, so an empty or half-typed value stays as typed until submit; null until typed.
+    typedHours: null as string | null,
+    activityId: settings.default_activity_id,
+    comments: "",
+  }));
+  const { mode, issueRaw, subject, trackerId, activityId, comments } = draft;
+  const hoursRaw = draft.typedHours ?? String(remainingHours > 0 ? remainingHours : 1);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [trackers, setTrackers] = useState<Tracker[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -144,7 +152,7 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
           { id: "subtask", label: "Tạo task con" },
         ]}
         value={mode}
-        onChange={setMode}
+        onChange={(mode) => patch({ mode })}
         label="Ghi vào đâu"
       />
 
@@ -154,7 +162,7 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
           inputMode="numeric"
           placeholder="#1234"
           value={issueRaw}
-          onChange={(e) => setIssueRaw(e.target.value)}
+          onChange={(e) => patch({ issueRaw: e.target.value })}
           autoFocus
         />
         <IssueHint {...lookup} />
@@ -164,13 +172,17 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
         <>
           <label className="field">
             <span>Tên task con</span>
-            <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Sửa feedback công nợ" />
+            <input
+              value={subject}
+              onChange={(e) => patch({ subject: e.target.value })}
+              placeholder="Sửa feedback công nợ"
+            />
           </label>
           <label className="field">
             <span>Tracker</span>
             <select
               value={trackerId ?? ""}
-              onChange={(e) => setTrackerId(e.target.value ? Number(e.target.value) : null)}
+              onChange={(e) => patch({ trackerId: e.target.value ? Number(e.target.value) : null })}
             >
               <option value="">Chọn tracker</option>
               {trackers.map((t) => (
@@ -193,7 +205,7 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
             max={24}
             step={0.25}
             value={hoursRaw}
-            onChange={(e) => setHoursRaw(e.target.value)}
+            onChange={(e) => patch({ typedHours: e.target.value })}
           />
           {remainingHours > 0 && <small className="muted">còn trống {fmtHours(remainingHours)}</small>}
         </label>
@@ -201,7 +213,7 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
           <span>Hoạt động</span>
           <select
             value={activityId ?? ""}
-            onChange={(e) => setActivityId(e.target.value ? Number(e.target.value) : null)}
+            onChange={(e) => patch({ activityId: e.target.value ? Number(e.target.value) : null })}
           >
             <option value="">Chọn hoạt động</option>
             {activities.map((a) => (
@@ -215,7 +227,7 @@ export default function AddEntryForm({ date, settings, remainingHours, onAdd, on
 
       <label className="field">
         <span>Ghi chú</span>
-        <input value={comments} onChange={(e) => setComments(e.target.value)} placeholder="Việc đã làm" />
+        <input value={comments} onChange={(e) => patch({ comments: e.target.value })} placeholder="Việc đã làm" />
       </label>
 
       {formError && (
