@@ -22,7 +22,7 @@
   --surface: #2a2a2a;
   --surface-2: #303030;
   --ink: #f2f2f2;
-  --ink-2: #b8b8b8;
+  --ink-2: #c4c4c4;
   --line: #3d3d3d;
   --accent: #ffd21f;
   --accent-ink: #161300;
@@ -48,18 +48,19 @@
   --guide-hover: rgba(255, 255, 255, 0.11);
   --guide-active: transparent;
   --guide-active-icon: #ffd21f;
-  --activity-ink: #b8b8b8;
+  --activity-ink: #c4c4c4;
   --status-remote-bg: #2a2a2a;
   --status-remote-ink: #f2f2f2;
 
   /* Day states. Partial is orange, so it is not read as the gold accent. */
   --full: #63c174;
-  --partial: #ffa04d;
-  --missing: #ff7b70;
+  --partial: #ffa940;
+  --missing: #ff9a8a;
   --over: #7db4ff;
   --leave: #c9a2f2;
   --off: #5c5c5c;
   --pending: #ffd21f;
+  --overlay: #0e0e0eb3;
 
   /* One height for text fields and dropdowns, one for compact inline ones. */
   --control-h: 32px;
@@ -2400,7 +2401,7 @@ select::-ms-expand {
   overflow-y: auto;
 }
 .confirm-dialog::backdrop {
-  background: rgba(14, 14, 14, 0.7);
+  background: var(--overlay);
 }
 .confirm-dialog h2 {
   margin: 0 0 12px;
