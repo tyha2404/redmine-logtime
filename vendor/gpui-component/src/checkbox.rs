@@ -279,9 +279,11 @@ impl RenderOnce for Checkbox {
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        // Logtime patch: focus shows on the box itself, not around the whole
-        // label, which looked like a stray text field.
-        let is_focused = focus_handle.is_focused(window) && self.focus_ring_enabled;
+        // den-vang patch: only keyboard focus shows, and on the box itself: a
+        // line around the whole label looked like a stray text field.
+        let is_focused = focus_handle.is_focused(window)
+            && self.focus_ring_enabled
+            && window.last_input_was_keyboard();
         let ring = cx.theme().ring;
 
         let unchecked_border = cx.theme().input;
