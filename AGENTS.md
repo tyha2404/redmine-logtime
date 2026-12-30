@@ -2,7 +2,12 @@
 
 ## Project Structure & Module Organization
 
-Redmine Logtime combines Tauri 2, React/TypeScript, and a Rust workspace.
+Redmine Logtime is a Rust workspace with a native GPUI interface. The older Tauri 2 + React app (`src/`, `src-tauri/`, `tests/`) stays only until the GPUI app has been checked by hand (FR-019 in `specs/002-gpui-native-ui/`); put new work in the crates below.
+
+- `crates/logtime-app/`: the GPUI app: pages, dialogs, menus, tray, notifications, and the UI tests (`src/*_ui_tests.rs`).
+- `crates/logtime-service/`: everything the interface asks for (`Service`): calendar, report analysis and drafts, writes, leave, settings, in-app updates. No GPUI here.
+- `crates/logtime-config/`: settings file, OS keychain, paths, log.
+- `packaging/`: Info.plist, `.desktop` file, licences and icons for `scripts/package-macos.sh` and `scripts/package-deb.sh`.
 
 - `src/`: React pages, shared components, hooks (`useAiRun.ts`, `useModal.ts`), API bridge, mock data, and CSS.
 - `src-tauri/`: desktop commands, application state, credentials (OS keychain with file fallback), tray and end-of-day reminder, in-app updater, logging, and Tauri configuration.
@@ -17,7 +22,11 @@ Redmine Logtime combines Tauri 2, React/TypeScript, and a Rust workspace.
 
 Use Node 22 (matching CI), stable Rust, and the platform dependencies in [docs/development.md](docs/development.md). Install Node dependencies with `npm ci`.
 
-- `make dev`: launch the desktop app with hot reload.
+- `cargo run -p logtime-app`: launch the app. Set `REDMINE_LOGTIME_HOME` to keep its settings and data apart from the installed app.
+- `cargo test -p logtime-app`: UI tests; they click and type in a test window against fake Redmine, Google and agents.
+- `cargo test -p logtime-service --features redmine-it`: tests on Docker Redmine (`scripts/redmine-test.sh` starts it).
+- `scripts/tdd gate`: every test, linter and standard check.
+- `make dev`: launch the old Tauri app with hot reload.
 - `make mock`: run the browser UI with sample data at `http://localhost:1430/?page=calendar`.
 - `make test`: run Rust workspace tests, TypeScript type checking and the frontend logic tests.
 - `make fmt`: format Rust and frontend code (`make fmt-check` to check only).
@@ -27,7 +36,7 @@ Use Node 22 (matching CI), stable Rust, and the platform dependencies in [docs/d
 
 ## Coding Style & Naming Conventions
 
-Match existing code: TypeScript uses two-space indentation, double quotes, and semicolons; Rust uses four-space indentation and standard rustfmt conventions. Use PascalCase for React component files, `useCamelCase` for hooks, and snake_case for Rust modules and functions. Keep filenames in English. TypeScript strict checking is enabled. Format with `make fmt` (rustfmt defaults for Rust, Prettier with `printWidth` 120 for `src/`); `make fmt-check` only checks. No lint command is configured.
+Match existing code: TypeScript uses two-space indentation, double quotes, and semicolons; Rust uses four-space indentation and standard rustfmt conventions. Use PascalCase for React component files, `useCamelCase` for hooks, and snake_case for Rust modules and functions. Keep filenames in English. TypeScript strict checking is enabled. Format with `make fmt` (rustfmt defaults for Rust, Prettier with `printWidth` 120 for `src/`); `make fmt-check` only checks. Clippy must pass with `-D warnings`.
 
 ## Testing Guidelines
 

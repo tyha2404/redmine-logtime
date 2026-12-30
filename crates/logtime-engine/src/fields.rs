@@ -23,7 +23,7 @@ const REFUSED_KEY: &str = "refused_field_values";
 type Memory = BTreeMap<String, Vec<CustomField>>;
 
 /// A sub-task to look fields up for, with Redmine's refusal if there was one.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct FieldRequest {
     pub subtask: SubtaskDraft,
     #[serde(default)]

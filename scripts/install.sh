@@ -71,7 +71,7 @@ SRC_DIR=""
 script_path="${BASH_SOURCE[0]:-}"
 if [ -n "$script_path" ] && [ -f "$script_path" ]; then
   candidate="$(cd "$(dirname "$script_path")/.." && pwd)"
-  [ -f "$candidate/src-tauri/tauri.conf.json" ] && SRC_DIR="$candidate"
+  [ -f "$candidate/crates/logtime-app/Cargo.toml" ] && SRC_DIR="$candidate"
 fi
 if [ "$SOURCE" = auto ]; then
   if [ -n "$SRC_DIR" ]; then SOURCE=source; else SOURCE=prebuilt; fi
@@ -115,13 +115,25 @@ mac_app_dir() {
 }
 mac_app_dirs() { if [ -n "${LOGTIME_APP_DIR:-}" ]; then echo "$LOGTIME_APP_DIR"; else printf '%s\n' /Applications "$HOME/Applications"; fi; }
 
+# App từ chối thoát khi đang ghi lên Redmine hoặc còn thay đổi chưa lưu.
+quit_mac_app() {
+  local program="$1/$APP_NAME.app/Contents/MacOS/" n=0
+  pgrep -f "$program" >/dev/null 2>&1 || return 0
+  osascript -e "quit app \"$APP_NAME\"" >/dev/null 2>&1 || true
+  while pgrep -f "$program" >/dev/null 2>&1; do
+    n=$((n + 1))
+    [ "$n" -lt 20 ] || die "$APP_NAME đang chạy và còn việc chưa xong. Thoát app rồi chạy lại lệnh này."
+    sleep 0.5
+  done
+}
+
 uninstall() {
   case "$OS" in
     Darwin)
       local dir found=0
       for dir in $(mac_app_dirs); do
         if [ -d "$dir/$APP_NAME.app" ]; then
-          osascript -e "quit app \"$APP_NAME\"" >/dev/null 2>&1 || true
+          quit_mac_app "$dir"
           rm -rf "$dir/$APP_NAME.app"
           info "Đã gỡ $dir/$APP_NAME.app"
           found=1
@@ -165,7 +177,7 @@ prebuilt_asset() {
 install_mac_bundle() {
   local app="$1" dest
   dest="$(mac_app_dir)"
-  osascript -e "quit app \"$APP_NAME\"" >/dev/null 2>&1 || true
+  quit_mac_app "$dest"
   rm -rf "$dest/$APP_NAME.app"
   ditto "$app" "$dest/$APP_NAME.app"
   xattr -dr com.apple.quarantine "$dest/$APP_NAME.app" 2>/dev/null || true
@@ -210,6 +222,9 @@ ensure_rust() {
   fi
 }
 
+# Bản trước 0.12 dùng Tauri: build cần Node và WebKitGTK.
+is_tauri() { [ ! -f "$1/crates/logtime-app/Cargo.toml" ]; }
+
 ensure_node() {
   command -v npm >/dev/null 2>&1 || die "Cần Node.js 20 trở lên để build. macOS: brew install node. Ubuntu: https://nodejs.org (hoặc nvm)."
   local major
@@ -222,8 +237,13 @@ ensure_mac_tools() {
 }
 
 ensure_linux_deps() {
-  command -v apt-get >/dev/null 2>&1 || die "Script hỗ trợ Ubuntu/Debian (apt). Với distro khác, cài các gói build của Tauri rồi chạy: npm run tauri build"
-  local pkgs="build-essential pkg-config curl wget file libxdo-dev libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev"
+  command -v apt-get >/dev/null 2>&1 || die "Script hỗ trợ Ubuntu/Debian (apt). Với distro khác, xem docs/development.md để build."
+  local pkgs
+  if is_tauri "$1"; then
+    pkgs="build-essential pkg-config curl wget file libxdo-dev libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev"
+  else
+    pkgs="build-essential pkg-config cmake clang patchelf curl libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan-dev libdbus-1-dev libssl-dev"
+  fi
   local missing="" p
   for p in $pkgs; do dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"; done
   if [ -n "$missing" ]; then
@@ -238,12 +258,19 @@ build_in() {
   local dir="$1"
   case "$OS" in
     Darwin) ensure_mac_tools ;;
-    Linux) ensure_linux_deps ;;
+    Linux) ensure_linux_deps "$dir" ;;
     *) die "Chưa hỗ trợ hệ điều hành $OS" ;;
   esac
-  ensure_node
+  if is_tauri "$dir"; then ensure_node; fi
   ensure_rust
   cd "$dir"
+  if ! is_tauri "$dir"; then
+    case "$OS" in
+      Darwin) scripts/package-macos.sh --host ;;
+      Linux) scripts/package-deb.sh ;;
+    esac
+    return
+  fi
   info "Cài thư viện frontend"
   if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
   info "Build bản release (lần đầu mất vài phút)"
@@ -254,16 +281,17 @@ build_in() {
 }
 
 install_built() {
-  local dir="$1"
+  local dir="$1" out="$1/target/publish"
+  is_tauri "$dir" && out="$dir/target/release/bundle"
   case "$OS" in
     Darwin)
-      local app="$dir/target/release/bundle/macos/$APP_NAME.app"
+      local app="$out/macos/$APP_NAME.app"
       [ -d "$app" ] || die "Không thấy $app"
       install_mac_bundle "$app" ;;
     Linux)
       local deb
-      deb="$(ls -t "$dir"/target/release/bundle/deb/*.deb 2>/dev/null | head -1)"
-      [ -n "$deb" ] || die "Không thấy file .deb trong target/release/bundle/deb"
+      deb="$(ls -t "$out"/*.deb "$out"/deb/*.deb 2>/dev/null | head -1)"
+      [ -n "$deb" ] || die "Không thấy file .deb trong $out"
       install_deb "$deb" ;;
   esac
 }
@@ -298,7 +326,7 @@ case "$ACTION" in
   build-only)
     [ -n "$SRC_DIR" ] || die "--build-only cần chạy trong thư mục source."
     build_in "$SRC_DIR"
-    info "Bản build nằm trong target/release/bundle/"
+    info "Bản build nằm trong target/publish/"
     exit 0 ;;
 esac
 

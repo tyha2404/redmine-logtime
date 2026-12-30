@@ -1,0 +1,23 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Redmine Logtime
+Source: https://github.com/tyha2404/redmine-logtime
+
+Files: *
+Copyright: Redmine Logtime contributors
+License: MIT
+
+Files: /usr/share/icons/*
+Copyright: 2009 Martin Herr (Redmine logo, recoloured)
+License: CC-BY-SA-2.5
+
+Files: /usr/lib/redmine-logtime/libxkbcommon-x11.so.0
+Copyright: 1985, 1987, 1988, 1990, 1998 The Open Group; 2008 Dan Nicholson; 2009-2014 Ran Benita, Daniel Stone, Intel Corporation
+License: MIT-X11
+Comment: Copied unchanged but for its RUNPATH from Ubuntu's libxkbcommon-x11-0. The full text is in
+ /usr/share/doc/redmine-logtime/libxkbcommon-x11-0.copyright.
+
+Files: /usr/lib/redmine-logtime/libxcb-xkb.so.1
+Copyright: 2001-2006 Bart Massey, Jamey Sharp, and Josh Triplett
+License: MIT-X11
+Comment: Copied unchanged from Ubuntu's libxcb-xkb1. The full text is in
+ /usr/share/doc/redmine-logtime/libxcb-xkb1.copyright.

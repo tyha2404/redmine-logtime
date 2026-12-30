@@ -68,6 +68,14 @@ impl AgentRunner {
         let info = self.info();
         let name = info.name;
         let program = self.program.as_deref().unwrap_or(info.program);
+        // Before anything else: an agent that is not there cannot be told to sign in.
+        let installed = |dir: PathBuf| dir.join(info.program).is_file();
+        if self.program.is_none() && !std::env::split_paths(&self.path_env).any(installed) {
+            return Err(Error::NotInstalled {
+                name,
+                hint: info.install_hint,
+            });
+        }
         fs::create_dir_all(&self.workdir)?;
         let home = self
             .home

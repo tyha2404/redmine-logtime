@@ -22,6 +22,19 @@ Contributor setup, Docker Redmine, data locations and release steps are in `docs
 - Mock data has two recurring tasks (daily on #9, Monday meeting on #8).
 - Mock flag `&tray=today|quick` fires that menu bar / tray shortcut once the app is up; `mockTray("quick")` in the console fires one any time.
 
+## GPUI app (`crates/logtime-app`)
+
+- `logtime-service::Service` is the only door to the data. Pages call it through `runtime::run` (a separate tokio runtime) and put the answer in a model entity; never block the UI thread.
+- `src/model/` holds what outlives a page or the window (`Kept` in `model/kept.rs`: page, report, forms per day, updates). Closing the window drops the views only; `workspace` and `day_panel::restore` build them again from it.
+- Commands (page, shortcut, menu, palette) are declared once in `src/menus.rs`.
+- Every way out goes through `src/leaving.rs`, decided by `model/quit.rs`: the close button, Quit, the tray, a restart after an update, and on macOS the Dock and log out (`dock_quit.rs`). A running write is never cut off without asking. The write dialog's entity is held until Redmine answers, so the form it came from always learns the result.
+- Colours only from `cx.theme()` or `src/theme.rs`; the theme is `assets/theme.json`.
+- Motion lives in `src/motion.rs` (`enter`, `grow`, `breathe`), 260 ms at most apart from the skeletons; it follows the system's reduced-motion setting. UI tests run with it reduced, except `motion_ui_tests.rs`.
+- UI tests: `Machine` builds the fakes, `Bench` clicks and reads the window by element id. Give elements an id with `test_support()`; an id on the same element as `overflow_y_scrollbar()` is not found.
+- `logtime-service/tests/update.rs` runs the packaging script of this system around a dummy program to pin names and layout; updates from 0.11 depend on them (`specs/002-gpui-native-ui/contracts/compatibility.md`).
+
+The rest of this section describes the old Tauri app; the crates it names are shared.
+
 ## Architecture
 
 ### Frontend ↔ backend

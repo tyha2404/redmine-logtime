@@ -1,0 +1,39 @@
+{
+  "redmine_url": "https://redmine.example.test",
+  "accept_invalid_certs": false,
+  "hours_per_day": 7.5,
+  "workdays": [1, 2, 3, 4, 5],
+  "holidays": ["2026-09-02"],
+  "leave_types": [
+    {
+      "key": "annual",
+      "label": "Nghỉ phép năm",
+      "project_id": 108,
+      "project_name": "Annual Leave",
+      "activity_id": 9,
+      "verb": "xin nghỉ phép",
+      "days_per_year": 12.0
+    }
+  ],
+  "leave_name": "BE - Test",
+  "default_activity_id": 9,
+  "subtask_tracker_id": 2,
+  "ai_agent": "claude",
+  "ai_model": "",
+  "claude_ignore_user_settings": false,
+  "reminder_enabled": true,
+  "reminder_time": "17:30",
+  "start_at_login": false,
+  "recurring": [
+    {
+      "id": "daily",
+      "issue_id": 42,
+      "label": "#42 Họp daily",
+      "hours": 0.25,
+      "weekdays": [],
+      "activity_id": null,
+      "comments": "",
+      "paused": false
+    }
+  ]
+}

@@ -61,7 +61,9 @@ pub fn save_settings(
     if settings.hours_per_day <= 0.0 || settings.hours_per_day > 24.0 {
         return Err("Số giờ mỗi ngày phải lớn hơn 0 và không quá 24.".into());
     }
-    if settings.reminder_enabled && crate::reminder::parse_time(&settings.reminder_time).is_none() {
+    if settings.reminder_enabled
+        && logtime_core::reminder::parse_time(&settings.reminder_time).is_none()
+    {
         return Err("Giờ nhắc phải có dạng HH:MM, ví dụ 17:30.".into());
     }
     for task in &settings.recurring {

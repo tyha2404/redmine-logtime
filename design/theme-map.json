@@ -1,5 +1,5 @@
 {
-  "theme": "crates/starter-app-app/assets/theme.json",
+  "theme": "crates/logtime-app/assets/theme.json",
   "mode": "dark",
   "colors": {
     "film": [

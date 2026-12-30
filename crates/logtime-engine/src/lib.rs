@@ -15,6 +15,8 @@ pub enum Error {
     Invalid(String),
     #[error(transparent)]
     Redmine(#[from] redmine_client::Error),
+    #[error("Dữ liệu cục bộ do bản app mới hơn tạo. Hãy cập nhật app.")]
+    Newer,
     #[error("Lỗi cơ sở dữ liệu cục bộ: {0}")]
     Store(#[from] rusqlite::Error),
     #[error("Dữ liệu cục bộ bị hỏng: {0}")]

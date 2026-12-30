@@ -5,6 +5,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::Settings;
+use crate::calendar::MonthSummary;
 
 const EPS: f64 = 1e-6;
 
@@ -60,6 +61,28 @@ pub fn due(
     out
 }
 
+/// What is still due on the days of a month up to `today`, each day taking what fits beside the time
+/// it already has.
+pub fn still_due(settings: &Settings, month: &MonthSummary, today: NaiveDate) -> Vec<FixedEntry> {
+    month
+        .days
+        .iter()
+        .filter(|d| d.date <= today)
+        .flat_map(|d| {
+            let logged: Vec<_> = d
+                .entries
+                .iter()
+                .filter_map(|e| e.issue.as_ref().map(|i| (d.date, i.id)))
+                .collect();
+            due(
+                settings,
+                &[(d.date, settings.hours_per_day - d.hours)],
+                &logged,
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +117,31 @@ mod tests {
             .filter(|f| f.date == d(day))
             .map(|f| f.id.as_str())
             .collect()
+    }
+
+    #[test]
+    fn recurring_work_still_due() {
+        // Holidays: none here, so only weekends and leave stop a day.
+        let s = Settings {
+            recurring: vec![task("daily", 10, 0.5, &[])],
+            ..Settings::default()
+        };
+        let entry = |id: u32, day: u32, issue: u32, hours: f64| {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "project": {"id": 1, "name": "ABC"}, "issue": {"id": issue},
+                "user": {"id": 7, "name": "Dev"}, "activity": {"id": 9, "name": "Dev"},
+                "hours": hours, "spent_on": d(day)
+            }))
+            .unwrap()
+        };
+        // Mon 26: already logged. Tue 27: the day is full. Thu 29 is after today.
+        let entries = vec![entry(1, 26, 10, 0.5), entry(2, 27, 3, 8.0)];
+        let month = crate::calendar::summarize_month(2026, 10, entries, &s, d(28)).unwrap();
+        let due = still_due(&s, &month, d(28));
+        let last_week: Vec<_> = due.iter().map(|f| f.date).filter(|x| *x >= d(26)).collect();
+        assert_eq!(last_week, vec![d(28)]);
+        assert!(due.iter().all(|f| f.date <= d(28)));
+        assert!(due.iter().any(|f| f.date == d(1)), "earlier days count too");
     }
 
     #[test]

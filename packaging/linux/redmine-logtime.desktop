@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Redmine Logtime
+Comment=Lịch logtime Redmine, nhập báo cáo bằng AI
+Exec=redmine-logtime
+Icon=redmine-logtime
+Categories=Office;ProjectManagement;
+StartupWMClass=app.redmine-logtime.desktop
+Terminal=false

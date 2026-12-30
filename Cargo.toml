@@ -1,9 +1,10 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "src-tauri"]
+exclude = ["vendor"]
 
 [workspace.package]
-version = "0.11.1"
+version = "0.12.0"
 license = "MIT"
 edition = "2024"
 
@@ -18,3 +19,22 @@ logtime-core = { path = "crates/logtime-core" }
 logtime-engine = { path = "crates/logtime-engine" }
 ai-bridge = { path = "crates/ai-bridge" }
 google-chat = { path = "crates/google-chat" }
+logtime-config = { path = "crates/logtime-config" }
+logtime-service = { path = "crates/logtime-service" }
+
+[profile.dev]
+# GPUI is very slow in pure debug builds; optimize dependencies only.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[patch.crates-io]
+# Local copy of gpui-component 0.12.0 with framework patches (see vendor/gpui-component).
+gpui-component = { path = "vendor/gpui-component" }

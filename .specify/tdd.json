@@ -4,7 +4,24 @@
       "runner": "cargo",
       "command": "cargo test",
       "all": [
-        "--workspace"
+        "--workspace",
+        "--",
+        "--skip",
+        "ui_tests"
+      ]
+    },
+    "ui": {
+      "runner": "cargo",
+      "command": "cargo test -p logtime-app",
+      "all": [
+        "ui_tests"
+      ]
+    },
+    "redmine": {
+      "runner": "cargo",
+      "command": "cargo test -p logtime-service --features redmine-it",
+      "all": [
+        "--tests"
       ]
     },
     "web": {
@@ -26,6 +43,7 @@
     "npm run format:check",
     "npx tsc --noEmit",
     "cargo fmt --all --check",
-    "cargo clippy --workspace --all-targets -- -D warnings"
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "scripts/den-vang check"
   ]
 }

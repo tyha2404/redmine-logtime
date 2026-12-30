@@ -1,0 +1,31 @@
+{
+  "version": "9.9.9",
+  "notes": "- Giao di\u1ec7n m\u1edbi",
+  "pub_date": "2026-12-30T15:16:32Z",
+  "platforms": {
+    "darwin-aarch64-app": {
+      "url": "https://github.com/example/redmine-logtime/releases/download/v9.9.9/Redmine-Logtime_9.9.9_macos-universal.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRitQNWs5RVRaazBTaVRDUWhiSVlHR05KeVZzSks1bDFFbXY4YTY3OVlsSVFoamZzekZlckUyTTBkSkRveEI1ZHd1Zy9xeVh4MEx0azdtai9qcy80U1FKVENTQmNZbEFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjQzNzkxCWZpbGU6UmVkbWluZS1Mb2d0aW1lXzkuOS45X21hY29zLXVuaXZlcnNhbC50YXIuZ3oKdnUxUVZ4K05BWlNJV0dFS1lHNU9hNm9zSGVrUG5OSzNERjJ4SlJqK0VhMm1Fc1drN3BWWDZTeGNEZS9mT0VRVjN2dkxjZU82TWtIdncvS2REUEpsQ0E9PQo="
+    },
+    "darwin-x86_64-app": {
+      "url": "https://github.com/example/redmine-logtime/releases/download/v9.9.9/Redmine-Logtime_9.9.9_macos-universal.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRitQNWs5RVRaazBTaVRDUWhiSVlHR05KeVZzSks1bDFFbXY4YTY3OVlsSVFoamZzekZlckUyTTBkSkRveEI1ZHd1Zy9xeVh4MEx0azdtai9qcy80U1FKVENTQmNZbEFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjQzNzkxCWZpbGU6UmVkbWluZS1Mb2d0aW1lXzkuOS45X21hY29zLXVuaXZlcnNhbC50YXIuZ3oKdnUxUVZ4K05BWlNJV0dFS1lHNU9hNm9zSGVrUG5OSzNERjJ4SlJqK0VhMm1Fc1drN3BWWDZTeGNEZS9mT0VRVjN2dkxjZU82TWtIdncvS2REUEpsQ0E9PQo="
+    },
+    "darwin-aarch64": {
+      "url": "https://github.com/example/redmine-logtime/releases/download/v9.9.9/Redmine-Logtime_9.9.9_macos-universal.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRitQNWs5RVRaazBTaVRDUWhiSVlHR05KeVZzSks1bDFFbXY4YTY3OVlsSVFoamZzekZlckUyTTBkSkRveEI1ZHd1Zy9xeVh4MEx0azdtai9qcy80U1FKVENTQmNZbEFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjQzNzkxCWZpbGU6UmVkbWluZS1Mb2d0aW1lXzkuOS45X21hY29zLXVuaXZlcnNhbC50YXIuZ3oKdnUxUVZ4K05BWlNJV0dFS1lHNU9hNm9zSGVrUG5OSzNERjJ4SlJqK0VhMm1Fc1drN3BWWDZTeGNEZS9mT0VRVjN2dkxjZU82TWtIdncvS2REUEpsQ0E9PQo="
+    },
+    "darwin-x86_64": {
+      "url": "https://github.com/example/redmine-logtime/releases/download/v9.9.9/Redmine-Logtime_9.9.9_macos-universal.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRitQNWs5RVRaazBTaVRDUWhiSVlHR05KeVZzSks1bDFFbXY4YTY3OVlsSVFoamZzekZlckUyTTBkSkRveEI1ZHd1Zy9xeVh4MEx0azdtai9qcy80U1FKVENTQmNZbEFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjQzNzkxCWZpbGU6UmVkbWluZS1Mb2d0aW1lXzkuOS45X21hY29zLXVuaXZlcnNhbC50YXIuZ3oKdnUxUVZ4K05BWlNJV0dFS1lHNU9hNm9zSGVrUG5OSzNERjJ4SlJqK0VhMm1Fc1drN3BWWDZTeGNEZS9mT0VRVjN2dkxjZU82TWtIdncvS2REUEpsQ0E9PQo="
+    },
+    "linux-x86_64-deb": {
+      "url": "https://github.com/example/redmine-logtime/releases/download/v9.9.9/redmine-logtime_9.9.9_amd64.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRitQNWs5RVRaazAzZXZHTU5XcnpYbGlaQ0pOaldhQjNkSU0yU0lkRHVqeFZJOHc2V28xaEtQdUlYajFFQyt4YUZUZWNsK2trQW91NTRSM2ErdG43Sm8ySEpGcWF3UWdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjQzNzkyCWZpbGU6cmVkbWluZS1sb2d0aW1lXzkuOS45X2FtZDY0LmRlYgoycCtHaEpiNE9DeWdWY0FsWnJFM2dZdFVMUHQyQ1RpclB1S1dlVU9wZkJDTUpVRzdDUTg3ZDlFeXdVUjREVHpKUEhzcHJNcTBpamlyVGNmemJyTEFDUT09Cg=="
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/example/redmine-logtime/releases/download/v9.9.9/redmine-logtime_9.9.9_amd64.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRitQNWs5RVRaazAzZXZHTU5XcnpYbGlaQ0pOaldhQjNkSU0yU0lkRHVqeFZJOHc2V28xaEtQdUlYajFFQyt4YUZUZWNsK2trQW91NTRSM2ErdG43Sm8ySEpGcWF3UWdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjQzNzkyCWZpbGU6cmVkbWluZS1sb2d0aW1lXzkuOS45X2FtZDY0LmRlYgoycCtHaEpiNE9DeWdWY0FsWnJFM2dZdFVMUHQyQ1RpclB1S1dlVU9wZkJDTUpVRzdDUTg3ZDlFeXdVUjREVHpKUEhzcHJNcTBpamlyVGNmemJyTEFDUT09Cg=="
+    }
+  }
+}

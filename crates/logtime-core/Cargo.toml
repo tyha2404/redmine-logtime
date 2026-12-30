@@ -7,3 +7,6 @@ edition.workspace = true
 chrono.workspace = true
 redmine-client.workspace = true
 serde = { workspace = true }
+
+[dev-dependencies]
+serde_json.workspace = true

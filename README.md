@@ -48,7 +48,7 @@ Popup hiện từng mục đã ghi. Mục lỗi có nút **Thử lại phần l�
 
 ![Khớp nhanh](docs/images/quick-match.png)
 
-**Điền các ngày thiếu:** trên **Lịch tháng**, bấm **Điền N ngày thiếu** ở cuối lịch, cạnh chú thích màu. App lấy tin Google Chat của các ngày thiếu giờ (và sáng hôm sau), chạy **Khớp nhanh** rồi hiện kết quả để duyệt và ghi một lần. Ngày không có tin nào được liệt kê để bạn tự nhập.
+**Điền các ngày thiếu:** trên **Lịch tháng**, bấm **Điền N ngày thiếu** ở cuối lịch. App lấy tin Google Chat của các ngày thiếu giờ (và sáng hôm sau), chạy **Khớp nhanh** rồi hiện kết quả để duyệt và ghi một lần. Ngày không có tin nào được liệt kê để bạn tự nhập.
 
 ## Việc khác
 
@@ -56,7 +56,7 @@ Popup hiện từng mục đã ghi. Mục lỗi có nút **Thử lại phần l�
 
 ![Ghi tay vào issue](docs/images/manual-entry.png)
 
-**Đổi tên task:** logtime đã ghi thì không sửa số giờ hay xoá được, chỉ đổi được tên task. Chọn ngày trên **Lịch tháng**, rê chuột vào một logtime trong **Đã log trên Redmine** rồi bấm biểu tượng bút. App hỏi xác nhận trước khi đổi. Logtime nghỉ phép giữ tên theo quy định của HR nên không đổi tên ở đây.
+**Đổi tên task:** logtime đã ghi thì không sửa số giờ hay xoá được, chỉ đổi được tên task. Chọn ngày trên **Lịch tháng**, bấm biểu tượng bút ở logtime cần đổi trong **Đã log trên Redmine**. App hỏi xác nhận trước khi đổi. Logtime nghỉ phép giữ tên theo quy định của HR nên không đổi tên ở đây.
 
 **Việc lặp lại:** việc cố định như daily, họp sprint: khai báo ở **Cài đặt → Ghi giờ & AI → Việc lặp lại** (issue, số giờ, các ngày trong tuần). Khi phân tích báo cáo hoặc khớp nhanh, mỗi ngày có sẵn các việc này (bỏ tick được; ngày không có báo cáo thì chưa tick, vì có thể bạn nghỉ) và app trừ giờ của chúng trước khi chia cho việc khác. Trên **Lịch tháng**, ngày còn thiếu có nút ghi nhanh việc lặp lại; nút **Ghi N việc lặp lại** dưới lịch mở danh sách mọi ngày làm việc tới hôm nay còn thiếu việc lặp lại (đã chọn sẵn), bỏ chọn ngày không làm rồi ghi một lần.
 
@@ -78,9 +78,11 @@ Popup hiện từng mục đã ghi. Mục lỗi có nút **Thử lại phần l�
 
 **Google Chat:** cần Client ID/secret từ admin công ty ([hướng dẫn admin](docs/development.md#google-chat)), nhập ở **Cài đặt → Tài khoản → Google Chat → Kết nối Google**. App chỉ đọc tin bạn gửi.
 
+**Phím tắt:** `Cmd Shift P` (Ubuntu: `Ctrl Shift P`) mở bảng lệnh, có mọi trang và thao tác kèm phím tắt của chúng.
+
 ## Cập nhật, gỡ cài đặt
 
-- **Cập nhật:** app tự kiểm tra bản mới khi mở và vài giờ một lần; muốn kiểm tra ngay thì bấm **Kiểm tra bản cập nhật** ở **Cài đặt → Ứng dụng → Phiên bản**. Khi có bản mới, bấm biểu tượng tải xuống có chấm đỏ ở cuối thanh bên trái (hoặc **Có bản …** ở thanh dưới cùng) → **Cập nhật và khởi động lại**. Nếu không được, chạy lại lệnh cài đặt.
+- **Cập nhật:** app tự kiểm tra bản mới khi mở và vài giờ một lần; muốn kiểm tra ngay thì bấm **Kiểm tra bản cập nhật** ở **Cài đặt → Ứng dụng → Phiên bản**. Khi có bản mới, bấm biểu tượng tải xuống ở cuối thanh bên trái (hoặc **Có bản …** ở thanh dưới cùng) → **Cập nhật và khởi động lại**. Nếu không được, chạy lại lệnh cài đặt.
 - **Gỡ:** `curl -fsSL https://raw.githubusercontent.com/tyha2404/redmine-logtime/HEAD/scripts/install.sh | bash -s -- --uninstall`. Cài đặt và API key vẫn giữ trên máy; logtime trên Redmine không bị xoá.
 
 ## Khi gặp lỗi
@@ -92,4 +94,4 @@ Popup hiện từng mục đã ghi. Mục lỗi có nút **Thử lại phần l�
 
 ---
 
-Người đóng góp: [Hướng dẫn phát triển](docs/development.md) · [Quy ước](AGENTS.md). Mã nguồn theo giấy phép [MIT](LICENSE). Logo dựa trên [logo Redmine](https://www.redmine.org/projects/redmine/wiki/Logo) © 2009 Martin Herr, đổi màu, theo giấy phép [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/). Icon là [Codicons](https://github.com/microsoft/vscode-codicons) © Microsoft, theo giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Phông chữ là [Archivo](https://github.com/Omnibus-Type/Archivo), theo giấy phép [OFL 1.1](src/fonts/OFL.txt). Redmine Logtime không phải sản phẩm chính thức của Redmine.
+Người đóng góp: [Hướng dẫn phát triển](docs/development.md) · [Quy ước](AGENTS.md). Mã nguồn theo giấy phép [MIT](LICENSE). Logo dựa trên [logo Redmine](https://www.redmine.org/projects/redmine/wiki/Logo) © 2009 Martin Herr, đổi màu, theo giấy phép [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/). Icon là [Codicons](https://github.com/microsoft/vscode-codicons) © Microsoft, theo giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Phông chữ là [Archivo](https://github.com/Omnibus-Type/Archivo), theo giấy phép [OFL 1.1](crates/logtime-app/assets/fonts/OFL.txt). Redmine Logtime không phải sản phẩm chính thức của Redmine.

@@ -11,6 +11,9 @@ use serde::de::DeserializeOwned;
 use crate::Result;
 use crate::model::{Batch, Op, OpPayload, OpStatus};
 
+/// Version of the database layout (`PRAGMA user_version`); the 0.11 app left it at 0.
+const SCHEMA_VERSION: i64 = 1;
+
 const SCHEMA: &str = "
 -- The review queue of earlier versions; writes now go straight to Redmine.
 DROP TABLE IF EXISTS draft;
@@ -66,9 +69,15 @@ impl Store {
     }
 
     fn init(conn: Connection) -> Result<Self> {
+        // Before anything writes: a newer app's data is left exactly as it is.
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(crate::Error::Newer);
+        }
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
         conn.execute_batch(SCHEMA)?;
         migrate(&conn)?;
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -353,5 +362,24 @@ mod tests {
         assert_eq!(uncertain, 0);
         // Opening again does not try to add it twice.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn a_newer_database_is_left_alone() {
+        let path = std::env::temp_dir().join(format!("rl-newer-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch("PRAGMA user_version = 2; CREATE TABLE later (x);")
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        assert!(matches!(Store::open(&path), Err(crate::Error::Newer)));
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "not a byte may change"
+        );
+        std::fs::remove_file(&path).unwrap();
     }
 }

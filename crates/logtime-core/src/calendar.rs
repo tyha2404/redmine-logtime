@@ -47,6 +47,62 @@ pub struct MonthSummary {
     pub missing_days: u32,
 }
 
+/// A Monday-first week, cut to the month.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WeekTotal {
+    pub logged: f64,
+    /// Workdays of the week in this month × hours per day.
+    pub expected: f64,
+    /// A day of the week is short of hours.
+    pub short: bool,
+}
+
+impl MonthSummary {
+    pub fn weeks(&self, hours_per_day: f64) -> Vec<WeekTotal> {
+        let mut weeks: Vec<WeekTotal> = Vec::new();
+        for (index, day) in self.days.iter().enumerate() {
+            if index == 0 || day.date.weekday() == chrono::Weekday::Mon {
+                weeks.push(WeekTotal {
+                    logged: 0.0,
+                    expected: 0.0,
+                    short: false,
+                });
+            }
+            let week = weeks.last_mut().expect("pushed above");
+            week.logged += day.hours;
+            if !matches!(day.status, DayStatus::Weekend | DayStatus::Holiday) {
+                week.expected += hours_per_day;
+            }
+            week.short |= is_short(day.status);
+        }
+        weeks
+    }
+
+    /// The first day with missing or partial hours.
+    pub fn first_short_day(&self) -> Option<NaiveDate> {
+        self.days
+            .iter()
+            .find(|d| is_short(d.status))
+            .map(|d| d.date)
+    }
+
+    pub fn leave_hours(&self) -> f64 {
+        self.days.iter().map(|d| d.leave_hours).sum()
+    }
+
+    /// Workdays still to come with nothing logged.
+    pub fn days_ahead(&self) -> usize {
+        self.days
+            .iter()
+            .filter(|d| d.status == DayStatus::Future)
+            .count()
+    }
+}
+
+fn is_short(status: DayStatus) -> bool {
+    matches!(status, DayStatus::Missing | DayStatus::Partial)
+}
+
 /// First and last day of a month, or `None` for an invalid month.
 pub fn month_range(year: i32, month: u32) -> Option<(NaiveDate, NaiveDate)> {
     let first = NaiveDate::from_ymd_opt(year, month, 1)?;
@@ -224,6 +280,50 @@ mod tests {
         assert_eq!(status_of(&m, 22), DayStatus::Missing);
         assert_eq!(status_of(&m, 29), DayStatus::Future);
         assert_eq!(m.days[24].hours, 2.0);
+    }
+
+    #[test]
+    fn weeks_and_the_first_short_day() {
+        // October 2026 starts on a Thursday; the 2nd is a holiday; today is Thursday the 8th.
+        let entries = vec![
+            entry(1, 1, 8.0),
+            entry(5, 1, 8.0),
+            entry(6, 1, 3.0),
+            entry(7, 999, 8.0),
+            entry(10, 1, 2.0),
+        ];
+        let m = summarize_month(2026, 10, entries, &settings(), d(8)).unwrap();
+
+        let weeks = m.weeks(8.0);
+        assert_eq!(weeks.len(), 5);
+        assert_eq!(
+            weeks[0],
+            WeekTotal {
+                logged: 8.0,
+                expected: 8.0,
+                short: false
+            }
+        );
+        // Saturday's 2h counts as logged, not as expected.
+        assert_eq!(
+            weeks[1],
+            WeekTotal {
+                logged: 21.0,
+                expected: 40.0,
+                short: true
+            }
+        );
+        assert_eq!(
+            weeks[4],
+            WeekTotal {
+                logged: 0.0,
+                expected: 40.0,
+                short: false
+            }
+        );
+        assert_eq!(m.first_short_day(), Some(d(6)));
+        assert_eq!(m.leave_hours(), 8.0);
+        assert_eq!(m.days_ahead(), 16);
     }
 
     #[test]
