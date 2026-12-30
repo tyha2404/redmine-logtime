@@ -229,11 +229,8 @@ impl Render for EntryForm {
             .child(field(issue, self.issue.clone(), cx))
             .when(new, |body| {
                 let subject = self.text("entry-subject", &self.subject, cx);
-                body.child(field("Tên task con", subject, cx)).child(field(
-                    "Tracker",
-                    h_flex().child(tracker),
-                    cx,
-                ))
+                body.child(field("Tên task con", subject, cx))
+                    .child(field("Tracker", tracker, cx))
             })
             .child(field(hours, self.text("entry-hours", &self.hours, cx), cx))
             .child(field("Hoạt động", activity, cx))
